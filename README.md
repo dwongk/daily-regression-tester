@@ -107,6 +107,8 @@ and secrets, so the workflows here will not run end-to-end from a
 fork until you wire up your own (the guide lists every secret and
 which are optional).
 
+This repository is the sanitized public architecture; the daily runner itself stays private, keeping credentials and operational detail out of the public code.
+
 Optional local reporting stack (OpenSearch + Dashboards):
 
 ```sh
@@ -144,3 +146,5 @@ configurations, test suites, and area map, pin a baseline with
 `pipeline/seed_baseline.py`, and point the workflow `config_file`
 defaults at your config. No pipeline changes for docker-compose
 builds.
+
+Writing: [Amusing Muse](https://amusingmuseai.wordpress.com/) — notes on AI-assisted engineering and building with an agent.
