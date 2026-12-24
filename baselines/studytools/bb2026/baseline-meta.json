@@ -1,0 +1,12 @@
+{
+  "configuration": "bb2026",
+  "baseline_source": "output-repository",
+  "output_repository": "dwongk/bb2026",
+  "output_repo_sha": "0ca8215e5f6a9845dea350d36eb9092038aece1f",
+  "accepted_at": "2026-12-05T23:55:18Z",
+  "pages": {
+    "expanded": 218,
+    "condensed": 217
+  },
+  "counted_pages": 433
+}
