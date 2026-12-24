@@ -1,0 +1,87 @@
+# Sanitized sample configuration: a public static site as the SUT.
+# Copy this file, change the values, and pin a baseline with
+# pipeline/seed_baseline.py. Schema is validated by
+# ingester/config_loader.py.
+
+sut:
+  name: example-site
+  repo: <owner>/<sut-repo>
+  ref: main
+  build:
+    type: docker-compose
+    compose_file: docker-compose.yml
+    # Compose service that generates the site and exits 0 when done;
+    # the leg waits for it, then for the web service to answer 200.
+    # The leg passes SETTINGS_FILE (absolute path to the
+    # configuration's settings_file inside the SUT checkout) and
+    # WEB_PORT (host port for the web service) to docker compose.
+    generator_service: generator
+    web_service: web
+    web_port: 8080
+    health_path: /
+    # Optional SUT pytest suites, run inside the SUT checkout.
+    # Empty = skip that suite; the snapshot comparison report and
+    # the smoke-counts suite still run. site_pages_test receives
+    # SITE_COMPARISON_RUN_DIR with local/remote snapshot trees.
+    unit_tests: []
+    site_pages_test: ""
+    # Help/about page the smoke suite requires; "" disables that check.
+    help_page: help.html
+
+configurations:
+  - name: main
+    settings_file: settings_main.yaml
+    output_repository: <owner>/<output-repo>
+    deployed_url: https://example.github.io/site/index.html
+
+test_suites:
+  - name: unit
+    description: SUT offline pytest suite
+    results: [junit, allure]
+  - name: site-pages
+    description: >-
+      one case per page per view; generated snapshots vs baseline
+      snapshots derived at run time from the output repository at the
+      SHA pinned in baselines/example-site/<config>/baseline-meta.json
+    results: [junit, allure]
+  - name: smoke-counts
+    description: >-
+      tester smoke tests (index + viewport, help page, broken internal
+      links, per-page row counts vs the pinned baseline output)
+    results: [junit, allure]
+
+reporting:
+  allure:
+    epic: example-site
+    history: preserve
+  cloudflare:
+    enabled: false
+    r2_bucket: regression-results
+    pages_project: regression-reports
+    manifest_key: manifest.json
+    results_prefix: results/
+  opensearch:
+    enabled: false
+    index_tests: regression-tests
+    index_runs: regression-runs
+  job_summary: true
+
+correlation:
+  previous_run: last_successful_daily
+  area_map:
+    - {prefix: "templates/", area: templates}
+    - {prefix: "static/", area: static-assets}
+    - {prefix: "app.py", area: web-app}
+    - {prefix: "config/", area: category-config}
+    - {prefix: "data/", area: source-data}
+    - {prefix: "settings_", area: configuration}
+    - {prefix: ".github/workflows/", area: build-config}
+    - {prefix: "tests/", area: test-harness}
+  fallback_area: build-config
+
+baselines:
+  dir: baselines/example-site
+  promotion: pull-request
+
+schedule:
+  cron_utc: "17 6 * * *"

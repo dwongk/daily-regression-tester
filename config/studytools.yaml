@@ -1,0 +1,110 @@
+# Regression tester configuration for the pilot SUT (generalized for
+# public showcase). For a clean
+# starting point see config/example.yaml.
+# Schema is validated by ingester/config_loader.py.
+
+sut:
+  name: studytools
+  repo: dwongk/studytools
+  ref: main
+  # Build types: docker-compose | dockerfile | dagger-function
+  build:
+    type: docker-compose
+    compose_file: docker-compose.yml
+    generator_service: gen_xref
+    web_service: web
+    web_port: 8080
+    health_path: /
+
+# One matrix leg per configuration.
+configurations:
+  - name: pbe2027
+    settings_file: settings_PBE_2027.yaml
+    output_repository: dwongk/pbe2027
+    deployed_url: https://dwongk.github.io/pbe2027/index.html
+    version: nkjv
+    books: [Mark, 1 Peter, 2 Peter, 1 John, 2 John, 3 John]
+  - name: bb2027
+    settings_file: settings_BB2027.yaml
+    output_repository: dwongk/BB2027
+    deployed_url: https://dwongk.github.io/BB2027/index.html
+    version: kjv
+    books: [Numbers, Matthew, Ruth, Hebrews, Psalms 26-50, 1 John, 2 John, 3 John, Ezekiel]
+  - name: bb2026
+    settings_file: settings_BB2026.yaml
+    output_repository: dwongk/bb2026
+    deployed_url: https://dwongk.github.io/bb2026/index.html
+    version: kjv
+    books: [2 Samuel, Acts, Isaiah 1-33, Titus, Haggai, Proverbs 1-15, Philippians]
+
+# Suites are executed by pipeline/run_leg.py: the SUT stack runs
+# in Docker Compose containers (redis + generator + web), tests run in a
+# Python venv on the runner. Each suite emits junit-<suite>.xml plus
+# Allure results; ingester/summarize.py normalizes them.
+test_suites:
+  - name: unit
+    description: studytools offline pytest (test_compare_sites, test_sync_site_tree)
+    results: [junit, allure]
+  - name: site-pages
+    description: >-
+      one case per page per view (expanded/condensed); generated snapshots
+      vs baseline snapshots derived at run time from the output repository
+      at the SHA pinned in baselines/studytools/<config>/baseline-meta.json
+    results: [junit, allure]
+    # test_id pattern: <view>:<page key>, e.g. expanded:/Mark/people
+  - name: smoke-counts
+    description: >-
+      tester smoke tests (index + viewport, help page, broken internal
+      links, per-page row counts vs the pinned baseline output)
+    results: [junit, allure]
+
+reporting:
+  allure:
+    epic: studytools          # feature = config, story = book/category
+    history: preserve         # download previous history artifact before generate
+    publish: artifact         # artifact | gh-pages (gh-pages only if visibility allows)
+  cloudflare:                 # $0 serverless reporting
+    enabled: true             # workflow also gates on vars.CLOUDFLARE_REPORTING_ENABLED
+    r2_bucket: regression-results     # private; read only via the Pages Function
+    pages_project: regression-reports # public dashboard; bucket stays private
+    manifest_key: manifest.json
+    results_prefix: results/
+  opensearch:
+    enabled: false            # optional self-hosted alternative
+    index_tests: regression-tests
+    index_runs: regression-runs
+  job_summary: true
+
+correlation:
+  previous_run: last_successful_daily
+  # Longest matching prefix wins. Areas are joined to failing tests by
+  # book/category/suite labels; build-config changes flag every area.
+  area_map:
+    - {prefix: "webpy/templates/", area: templates}
+    - {prefix: "webpy/static/", area: static-assets}
+    - {prefix: "webpy/app.py", area: web-app}
+    - {prefix: "gen_xref/config/people.txt", area: "category:people"}
+    - {prefix: "gen_xref/config/places.txt", area: "category:places"}
+    - {prefix: "gen_xref/config/animals.txt", area: "category:animals"}
+    - {prefix: "gen_xref/config/numbers.txt", area: "category:numbers"}
+    - {prefix: "gen_xref/config/times.txt", area: "category:times"}
+    - {prefix: "gen_xref/config/config.csv", area: category-config}
+    - {prefix: "gen_xref/postprocess", area: postprocess}
+    - {prefix: "gen_xref/xref_parser/", area: parser}
+    - {prefix: "gen_xref/data/", area: source-data}
+    - {prefix: "settings_", area: configuration}
+    - {prefix: "sites.yaml", area: build-config}
+    - {prefix: ".github/workflows/", area: build-config}
+    - {prefix: "scripts/compare_sites.py", area: test-harness}
+    - {prefix: "tests/", area: test-harness}
+  fallback_area: build-config
+
+baselines:
+  dir: baselines/studytools
+  promotion: pull-request     # never auto-promote; a human reviews and merges
+
+schedule:
+  # Daily 06:17 UTC, fired by the regression-scheduler Cloudflare
+  # Worker (reporting/scheduler/) via the workflow_dispatch API;
+  # GitHub's own schedule trigger is best-effort and can drop slots.
+  cron_utc: "17 6 * * *"
