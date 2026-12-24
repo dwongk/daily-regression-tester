@@ -1,0 +1,9 @@
+name = "regression-reports"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"
+
+# Private results bucket. The dashboard reads it through the Pages Function
+# in functions/api/; the bucket itself is never made public.
+[[r2_buckets]]
+binding = "RESULTS"
+bucket_name = "regression-results"
