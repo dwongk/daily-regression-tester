@@ -1,0 +1,46 @@
+# Reporting stack: OpenSearch + OpenSearch Dashboards (Apache 2.0).
+# Local use: docker compose up -d, then open http://localhost:5601
+# Phase 1 runs this same stack on a persistent host; CI only indexes into it.
+# For a single-node dev stack, security is disabled. Do not expose this
+# configuration to the internet without enabling security and TLS.
+
+services:
+  opensearch:
+    image: opensearchproject/opensearch:3
+    container_name: regression-opensearch
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  dashboards:
+    image: opensearchproject/opensearch-dashboards:3
+    container_name: regression-dashboards
+    environment:
+      - OPENSEARCH_HOSTS=["http://opensearch:9200"]
+      - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true
+    ports:
+      - "5601:5601"
+    depends_on:
+      opensearch:
+        condition: service_healthy
+
+  # Optional: S3-compatible storage for large snapshot artifacts.
+  # minio:
+  #   image: minio/minio:latest
+  #   command: server /data --console-address ":9001"
+  #   ports: ["9000:9000", "9001:9001"]
+  #   volumes: [minio-data:/data]
+
+volumes:
+  opensearch-data:
+  # minio-data:
