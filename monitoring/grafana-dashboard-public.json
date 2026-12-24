@@ -1,0 +1,3339 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus (Grafana Cloud Metrics)",
+      "description": "Prometheus-compatible metrics datasource",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    },
+    {
+      "name": "DS_LOKI",
+      "label": "Loki (Grafana Cloud Logs)",
+      "description": "Loki logs datasource",
+      "type": "datasource",
+      "pluginId": "loki",
+      "pluginName": "Loki"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "loki",
+      "name": "Loki",
+      "version": "1.0.0"
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "enable": false,
+        "expr": "regression_run_info{build!=\"\"}",
+        "name": "Runs (SUT SHA)",
+        "iconColor": "blue",
+        "titleFormat": "Build {{build}}",
+        "textFormat": "SUT {{sut_sha}} ({{trigger}})",
+        "hide": false
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "enable": true,
+        "expr": "increase(container_restarts_total[1m]) > 0",
+        "name": "Container restarts",
+        "iconColor": "orange",
+        "titleFormat": "Restart {{config}}/{{container}}",
+        "textFormat": "Container restarted",
+        "hide": false
+      }
+    ]
+  },
+  "description": "Daily regression tester: run health, job timing, container and runner CPU/memory gauges, and Loki container logs with click-through debugging. 14-day retention (Grafana Cloud Free). Dashboard JSON is versioned in git (dwongk/regression-tester, monitoring/). Companion to regression-reports.pages.dev.",
+  "editable": true,
+  "graphTooltip": 0,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
+      "tags": [],
+      "targetBlank": true,
+      "title": "Cloudflare dashboard",
+      "tooltip": "Daily Regression Reports on Cloudflare",
+      "type": "link",
+      "url": "https://regression-reports.pages.dev"
+    }
+  ],
+  "panels": [
+    {
+      "id": 30,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        },
+        "content": "### [\u2190 Cloudflare dashboard](https://regression-reports.pages.dev) \u2014 Daily Regression Reports (results, Allure reports, error distribution)",
+        "mode": "markdown"
+      },
+      "transparent": true
+    },
+    {
+      "id": 100,
+      "type": "row",
+      "title": "Run health (last run)",
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Gate",
+      "description": "1 = passed, 0 = failed. Click for error logs.",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max(last_over_time(regression_latest_gate_passed[14d]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "FAILED",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "PASSED",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "red"
+              },
+              {
+                "value": 1,
+                "color": "green"
+              }
+            ]
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "View error logs",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range&viewPanel=22"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Pass rate",
+      "description": "",
+      "gridPos": {
+        "x": 4,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "avg(last_over_time(regression_latest_pass_rate{config=~\".+\"}[14d])) * 100",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "red"
+              },
+              {
+                "value": 99,
+                "color": "orange"
+              },
+              {
+                "value": 100,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Canary fails",
+      "description": "0 means reporting itself is broken",
+      "gridPos": {
+        "x": 8,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max(last_over_time(regression_latest_canary_failures[14d]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "red"
+              },
+              {
+                "value": 3,
+                "color": "green"
+              },
+              {
+                "value": 4,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Last run duration",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max(last_over_time(regression_latest_duration_seconds[14d])) + on() group_left(build) (0 * topk(1, max by (build) (last_over_time(regression:build_last_seen[14d]))))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Build {{build}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value_and_name",
+        "wideLayout": true,
+        "text": {
+          "titleSize": 20
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Runs (14d)",
+      "description": "",
+      "gridPos": {
+        "x": 16,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "count(count by (run_id) (count_over_time(regression_run_info[14d])))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Queue delay",
+      "description": "Schedule-to-start delay; build 20 waited 133 min",
+      "gridPos": {
+        "x": 20,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max(max_over_time(regression_latest_queue_seconds[$__interval]))",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 30,
+                "color": "yellow"
+              },
+              {
+                "value": 120,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 101,
+      "type": "row",
+      "title": "Run trends (14 days)",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Run duration by config",
+      "description": "Click a point for that run's logs",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max by (config) (max_over_time(regression_run_duration_seconds{config=~\".+\"}[$__interval]))",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{config}}",
+          "range": true,
+          "interval": "1m"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "((topk(1, max by (build) (last_over_time(regression:build_last_seen[14d])))) * 0 + 1) and on(build) (max by (build) (last_over_time(container_up{build!=\"\"}[10m])))",
+          "instant": false,
+          "legendFormat": "Build {{build}}",
+          "range": true,
+          "refId": "Z"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Logs for this run",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range&viewPanel=21"
+            }
+          ],
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "showValues": false,
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^Build \\d+$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "hidden"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "viz": false,
+                  "tooltip": false
+                }
+              },
+              {
+                "id": "custom.spanNulls",
+                "value": false
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bb2026"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bb2027"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2CC0C"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pbe2027"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max",
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "maxDataPoints": 5000
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Tests by status per run",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (status) (last_over_time(regression_tests_total{config=~\".+\", config!=\"all\", status!=\"passed\"}[5m]))",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{status}}",
+          "range": true,
+          "interval": "1m"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "(max by (build) (last_over_time(regression_run_info{build!=\"\"}[5m])) * 0 + 1) and on(build) (max by (build) (last_over_time(container_up{build!=\"\"}[30m])))",
+          "instant": false,
+          "legendFormat": "Build {{build}}",
+          "range": true,
+          "refId": "Z",
+          "interval": "1m"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "sum (max by (config) (last_over_time(regression_run_canary_failures{config=~\".+\", config!=\"\"}[5m])))",
+          "legendFormat": "canary",
+          "range": true,
+          "refId": "B",
+          "interval": "1m"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 0,
+            "pointSize": 8,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "always",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": -0.5,
+            "axisSoftMax": 5
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "passed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "skipped"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "gray",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "broken"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^Build \\d+$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "hidden"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "viz": false,
+                  "tooltip": false
+                }
+              },
+              {
+                "id": "custom.spanNulls",
+                "value": false
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "canary"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "always"
+              },
+              {
+                "id": "custom.pointSize",
+                "value": 8
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max",
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "maxDataPoints": 5000
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Job duration breakdown",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max by (job, config) (max_over_time(regression_job_duration_seconds{config=~\".+\"}[$__interval]))",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{job}} {{config}}",
+          "range": true,
+          "interval": "1m"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "((topk(1, max by (build) (last_over_time(regression:build_last_seen[14d])))) * 0 + 1) and on(build) (max by (build) (last_over_time(container_up{build!=\"\"}[10m])))",
+          "instant": false,
+          "legendFormat": "Build {{build}}",
+          "range": true,
+          "refId": "Z"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "showValues": false,
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^Build \\d+$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "hidden"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "viz": false,
+                  "tooltip": false
+                }
+              },
+              {
+                "id": "custom.spanNulls",
+                "value": false
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "bb2026$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "bb2027$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2CC0C"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "pbe2027$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max",
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "maxDataPoints": 5000
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "New failure signatures per run",
+      "description": "Click a bar for the run's error logs",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max by (config) (last_over_time(regression_run_new_failures{config=~\".+\", config!=\"\"}[5m]))",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{config}}",
+          "range": true,
+          "interval": "1m"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "(max by (build) (last_over_time(regression_run_info{build!=\"\"}[5m])) * 0 + 1) and on(build) (max by (build) (last_over_time(container_up{build!=\"\"}[30m])))",
+          "instant": false,
+          "legendFormat": "Build {{build}}",
+          "range": true,
+          "refId": "Z",
+          "interval": "1m"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Error logs for this run",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range&viewPanel=22"
+            }
+          ],
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 0,
+            "pointSize": 8,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "always",
+            "showValues": false,
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMin": -0.5,
+            "axisSoftMax": 5
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^Build \\d+$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "hidden"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "viz": false,
+                  "tooltip": false
+                }
+              },
+              {
+                "id": "custom.spanNulls",
+                "value": false
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bb2026"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bb2027"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2CC0C"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pbe2027"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max",
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "maxDataPoints": 5000
+    },
+    {
+      "id": 102,
+      "type": "row",
+      "title": "Containers combined: spin up / spin down (zoom to a run; click any series for its logs)",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Containers up (14 days; drag to zoom, time picker top-right)",
+      "description": "Number of Docker containers up over time, stacked by config. Daily runs appear as blips to 9 (3 legs x web/gen_xref/redis); drag across a blip or use the time picker to zoom into a run, then the lifecycle and CPU/memory panels below show that window. Click a point for logs in the current view.",
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (config) (max_over_time(container_up{config=~\".+\", container=~\".+\"}[$__interval]))",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{config}}",
+          "range": true,
+          "interval": "1m"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "((topk(1, max by (build) (last_over_time(regression:build_last_seen[14d])))) * 0 + 1) and on(build) (max by (build) (last_over_time(container_up{build!=\"\"}[10m])))",
+          "instant": false,
+          "legendFormat": "Build {{build}}",
+          "range": true,
+          "refId": "Z"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Logs for ${__field.labels.config} in this view",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range&viewPanel=21"
+            }
+          ],
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "containers up",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 35,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^Build \\d+$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "hidden"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "viz": false,
+                  "tooltip": false
+                }
+              },
+              {
+                "id": "custom.spanNulls",
+                "value": false
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bb2026"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bb2027"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2CC0C"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pbe2027"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max",
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "maxDataPoints": 5000
+    },
+    {
+      "id": 12,
+      "type": "volkovlabs-echarts-panel",
+      "title": "Container CPU & memory (last run peak)",
+      "description": "Per config \u00d7 container: bars = last run peak CPU % (left) and memory (right). Orange ticks = max peak over the dashboard range.",
+      "gridPos": {
+        "h": 16,
+        "w": 12,
+        "x": 0,
+        "y": 33
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join(max by (config, container) ((max_over_time(container_cpu_percent{config=~\".+\", container=~\".+\"}[$__range])) and on(config, container, build) (topk by (config, container) (1, (max by (config, container, build) (last_over_time(regression:build_last_seen:by_container[14d])))))), \"name\", \" \", \"config\", \"container\")",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join(max by (config, container) (max_over_time(container_cpu_percent{config=~\".+\", container=~\".+\"}[$__range])), \"name\", \" \", \"config\", \"container\")",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join(avg by (config, container) (avg_over_time(container_cpu_percent{config=~\".+\", container=~\".+\"}[$__range])), \"name\", \" \", \"config\", \"container\")",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join((max by (config, container) ((max_over_time(container_memory_bytes{config=~\".+\", container=~\".+\"}[$__range])) and on(config, container, build) (topk by (config, container) (1, (max by (config, container, build) (last_over_time(regression:build_last_seen:by_container[14d]))))))) / on(config, container) max by (config, container) (max_over_time(container_memory_limit_bytes{config=~\".+\", container=~\".+\"}[$__range])) * 100, \"name\", \" \", \"config\", \"container\")",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join(max by (config, container) (max_over_time(container_memory_bytes{config=~\".+\", container=~\".+\"}[$__range])) / on(config, container) max by (config, container) (max_over_time(container_memory_limit_bytes{config=~\".+\", container=~\".+\"}[$__range])) * 100, \"name\", \" \", \"config\", \"container\")",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "E"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "topk(1, max by (build) (last_over_time(regression:build_last_seen[14d])))",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "F"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "baidu": {
+          "callback": "bmapReady",
+          "key": ""
+        },
+        "editor": {
+          "format": "auto"
+        },
+        "editorMode": "code",
+        "gaode": {
+          "key": "",
+          "plugin": "AMap.Scale,AMap.ToolBar"
+        },
+        "getOption": "// Bullet chart: CPU (left) and memory (right) per row. Bar = last run peak (gradient color), orange tick = max peak over dashboard range.\nconst MEM_PCT = true;\nconst CONFIG_ORDER = ['bb2026', 'bb2027', 'pbe2027'];\nconst CONTAINER_ORDER = ['gen_xref', 'web', 'redis'];\nconst KEYS = { A: 'last', B: 'max', D: 'mlast', E: 'mmax' };\nconst vals = (f) => { const v = f.values; return Array.from(v && v.buffer ? v.buffer : v); };\nconst stats = {};\ncontext.panel.data.series.forEach((s) => {\n  const k = KEYS[s.refId];\n  if (!k) return;\n  const cf = s.fields.find((f) => f.name === 'config');\n  const tf = s.fields.find((f) => f.name === 'container');\n  const vf = s.fields.find((f) => f.type === 'number');\n  if (!cf || !vf) return;\n  const c = vals(cf), t = tf ? vals(tf) : [], v = vals(vf);\n  c.forEach((cfg, i) => {\n    const id = cfg + (t[i] ? ' \u00b7 ' + t[i] : '');\n    const r = (stats[id] = stats[id] || { config: cfg, container: t[i] || '' });\n    r[k] = v[i];\n  });\n});\nconst rank = (a, x) => { const i = a.indexOf(x); return i < 0 ? 99 : i; };\nconst ids = Object.keys(stats).sort((a, b) => {\n  const A = stats[a], B = stats[b];\n  return rank(CONFIG_ORDER, A.config) - rank(CONFIG_ORDER, B.config) || rank(CONTAINER_ORDER, A.container) - rank(CONTAINER_ORDER, B.container) || a.localeCompare(b);\n});\nconst theme = context.grafana.theme;\nconst textColor = theme.colors.text.primary;\nconst mutedColor = theme.colors.text.secondary;\nconst gridColor = theme.colors.border.weak;\nconst SCALE = [[0, '#73BF69'], [0.6, '#F2CC0C'], [0.8, '#FF9830'], [1, '#F2495C']];\nconst MSCALE = [[0, '#A8D8F0'], [0.5, '#5794F2'], [1, '#1F4E9C']];\nconst hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));\nconst colorAt = (p, S) => {\n  for (let i = 1; i < S.length; i++) {\n    const [p0, c0] = S[i - 1];\n    const [p1, c1] = S[i];\n    if (p <= p1) {\n      const t = (p - p0) / (p1 - p0 || 1);\n      const a = hex(c0), b = hex(c1);\n      return 'rgb(' + a.map((x, k) => Math.round(x + (b[k] - x) * t)).join(',') + ')';\n    }\n  }\n  return S[S.length - 1][1];\n};\nconst MIB = 1048576;\n// Horizontal gradient across each bar: scale from 0 up to the bar's value, like the old gauge arcs\nconst grad = (frac, S) => ({ type: 'linear', x: 0, y: 0, x2: 1, y2: 0, colorStops: Array.from({ length: 13 }, (_, i) => ({ offset: i / 12, color: colorAt((frac * i) / 12, S) })) });\nconst cpuMax = 100;\nconst memMax = MEM_PCT ? Math.min(100, Math.max(1, Math.ceil(Math.max(...ids.map((i) => stats[i].mmax || 0)) * 1.2))) : Math.ceil(Math.max(...ids.map((i) => stats[i].mmax || 0), MIB) / MIB / 16) * 16 * MIB;\nconst fmtCpu = (v) => { const x = Math.min(v, 100); return (x >= 10 ? x.toFixed(0) : x.toFixed(1)) + '%'; };\nconst fmtMem = (v) => (MEM_PCT ? fmtCpu(v) : (v / MIB).toFixed(v >= 10 * MIB ? 0 : 1) + ' MiB');\nconst col = (k) => ids.map((i) => stats[i][k] || 0);\n// Config groups: separator line before each new config; config label on the middle row of its group\nconst cfgOf = (i) => (stats[ids[i]] || {}).config;\nconst sep = (i) => i > 0 && cfgOf(i) !== cfgOf(i - 1);\nconst mid = (i) => { let a = i, b = i; while (a > 0 && cfgOf(a - 1) === cfgOf(i)) a--; while (b < ids.length - 1 && cfgOf(b + 1) === cfgOf(i)) b++; return Math.floor((a + b) / 2); };\n// Lift each config name so its top lines up with the top of its block (half a row above the first bar's center)\nconst chartH = (context.panel.chart && context.panel.chart.getHeight && context.panel.chart.getHeight()) || 700;\nconst rowH = (chartH - 70) / Math.max(ids.length, 1);\nconst CFG_PAD = Math.max(0, Math.round(rowH / 2 - 23));\nconst bar = (xi, data, max, S, f) => ({\n  type: 'bar', xAxisIndex: xi, yAxisIndex: xi, barWidth: '50%', z: 2,\n  showBackground: true, backgroundStyle: { color: gridColor },\n  data: data.map((v) => ({ value: Math.min(v, max), itemStyle: { color: grad(Math.min(v / (max || 1), 1), S) }, label: v / (max || 1) < 0.15 ? { position: 'right', color: textColor } : undefined })),\n  label: { show: true, position: 'insideRight', color: '#000', fontWeight: 'bold', fontSize: 11, formatter: (p) => f(data[p.dataIndex]) },\n});\nconst tick = (xi, data, max) => ({\n  type: 'scatter', xAxisIndex: xi, yAxisIndex: xi, z: 3, symbol: 'rect', symbolSize: [3, 20],\n  itemStyle: { color: '#FF9830' },\n  data: data.map((v, j) => [Math.min(v, max), j]),\n});\nconst bS = context.panel.data.series.find((s) => s.refId === 'F');\nconst bF = bS && bS.fields.find((f) => f.labels && f.labels.build);\nconst buildNo = bF ? bF.labels.build : '';\nconst sub = { color: mutedColor, fontSize: 12, fontWeight: 'normal' };\nreturn {\n  animation: false,\n  title: [\n    { text: buildNo ? 'Build ' + buildNo : '', left: 0, top: 0, textStyle: sub },\n    { text: 'CPU \u00b7 last run peak', left: '28%', top: 0, textAlign: 'center', textStyle: sub },\n    { text: 'Memory \u00b7 last run peak', left: '77%', top: 0, textAlign: 'center', textStyle: sub },\n  ],\n  tooltip: {\n    trigger: 'axis', axisPointer: { type: 'shadow' },\n    formatter: (ps) => {\n      const j = ps[0].dataIndex; const r = stats[ids[j]] || {};\n      return ids[j] + '<br/>CPU: last ' + fmtCpu(r.last || 0) + ' \u00b7 max ' + fmtCpu(r.max || 0) + '<br/>Memory: last ' + fmtMem(r.mlast || 0) + ' \u00b7 max ' + fmtMem(r.mmax || 0);\n    },\n  },\n  grid: [\n    { left: 8, top: 28, bottom: 22, width: '48%', containLabel: true },\n    { left: '56%', right: 12, top: 28, bottom: 22, containLabel: true },\n  ],\n  xAxis: [\n    { gridIndex: 0, type: 'value', min: 0, max: cpuMax, axisLabel: { color: mutedColor, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridColor } } },\n    { gridIndex: 1, type: 'value', min: 0, max: memMax, axisLabel: { color: mutedColor, formatter: (v) => fmtMem(v) }, splitLine: { lineStyle: { color: gridColor } } },\n  ],\n  yAxis: [\n    { gridIndex: 0, type: 'category', inverse: true, data: ids, axisTick: { show: false }, splitLine: { show: true, interval: sep, lineStyle: { color: mutedColor } }, axisLabel: { color: textColor, interval: 0, rich: { cfg: { fontWeight: 'bold', color: textColor, fontSize: 14, lineHeight: 16, padding: [0, 0, CFG_PAD, 0] }, ct: { color: textColor, lineHeight: 14 }, sp: { lineHeight: 16 + CFG_PAD } }, formatter: (v, i) => { const r = stats[v] || {}; const first = i === 0 || cfgOf(i - 1) !== r.config; return (first ? '{cfg|' + r.config + '}\\n' : '') + '{ct|' + (r.container || v) + '}' + (first ? '\\n{sp|}' : ''); } } },\n    { gridIndex: 1, type: 'category', inverse: true, data: ids, axisTick: { show: false }, splitLine: { show: true, interval: sep, lineStyle: { color: mutedColor } }, axisLabel: { show: false } },\n  ],\n  series: [\n    bar(0, col('last'), cpuMax, SCALE, fmtCpu), tick(0, col('max'), cpuMax),\n    bar(1, col('mlast'), memMax, MSCALE, fmtMem), tick(1, col('mmax'), memMax),\n  ],\n};\n/* Legacy gauge code (disabled)\n// Bullet chart for container Last run / Max / Mean, grouped by config.\n// Targets: A = Last run, B = Max, C = Mean (instant table frames with\n// fields name/config/container + numeric Value). UNIT injected per panel.\nconst UNIT = 'percent';\nconst CONFIG_ORDER = ['bb2026', 'bb2027', 'pbe2027'];\nconst KEYS = ['last', 'max', 'mean', 'mlast', 'mmax'];\nconst isCpu = UNIT === 'percent';\n\nconst stats = {};\nconst vals = (f) => {\n  const v = f.values;\n  return Array.from(v && v.buffer ? v.buffer : v);\n};\ncontext.panel.data.series.forEach((s, si) => {\n  const nameF = s.fields.find((f) => f.name === 'name');\n  const cfgF = s.fields.find((f) => f.name === 'config');\n  const contF = s.fields.find((f) => f.name === 'container');\n  const valF = s.fields.find((f) => f.type === 'number');\n  if (!nameF || !valF || si > 4) return;\n  const names = vals(nameF);\n  const cfgs = cfgF ? vals(cfgF) : [];\n  const conts = contF ? vals(contF) : [];\n  const values = vals(valF);\n  names.forEach((n, i) => {\n    if (!stats[n]) {\n      stats[n] = {\n        name: n,\n        config: cfgs[i] || n.split(' ')[0],\n        container: conts[i] || n.split(' ')[1],\n      };\n    }\n    stats[n][KEYS[si]] = values[i];\n  });\n});\n\nconst rows = Object.values(stats).sort((a, b) => {\n  const ca = CONFIG_ORDER.indexOf(a.config);\n  const cb = CONFIG_ORDER.indexOf(b.config);\n  if (ca !== cb) return ca - cb;\n  const CONTAINER_ORDER = ['gen_xref', 'web', 'redis'];\n  const oa = CONTAINER_ORDER.indexOf(a.container);\n  const ob = CONTAINER_ORDER.indexOf(b.container);\n  return (oa < 0 ? 99 : oa) - (ob < 0 ? 99 : ob) || String(a.container).localeCompare(String(b.container));\n});\n\nconst fmt = (v) =>\n  isCpu\n    ? (Math.min(v, 100) >= 10 ? Math.min(v, 100).toFixed(0) : v.toFixed(1)) + '%'\n    : (v / 1048576).toFixed(v >= 10485760 ? 0 : 1) + ' MiB';\n\nconst maxVal = Math.max(...rows.map((r) => r.max || 0), 0);\nconst axisMax = isCpu ? 105 : Math.ceil(maxVal / 1048576 / 15) * 15 * 1048576;\n\nconst theme = context.grafana.theme;\nconst textColor = theme.colors.text.primary;\nconst mutedColor = theme.colors.text.secondary;\nconst gridColor = theme.colors.border.weak;\n\nconst CONFIG_COLORS = { bb2026: '#8AB8FF', bb2027: '#3274D9', pbe2027: '#B877D9' };\nconst SHOW_Y = true;\n\nconst CONTAINER_ORDER = ['gen_xref', 'web', 'redis'];\nconst rank = (c) => { const i = CONTAINER_ORDER.indexOf(c); return i < 0 ? 99 : i; };\nconst containers = [...new Set(rows.map((r) => r.container))].sort((a, b) => rank(a) - rank(b) || String(a).localeCompare(String(b)));\nconst configs = [...new Set(rows.map((r) => r.config))];\nconst get = (cfg, cont) => rows.find((r) => r.config === cfg && r.container === cont) || {};\n\nconst nR = Math.max(configs.length, 1);\nconst nC = Math.max(containers.length, 1);\nconst gMax = isCpu ? 100 : axisMax;\nconst memMax = Math.ceil(Math.max(...rows.map((r) => r.mmax || 0), 1048576) / 1048576 / 16) * 16 * 1048576;\nconst fmtMem = (v) => (v / 1048576).toFixed(v >= 10485760 ? 0 : 1) + ' MiB';\nconst MSCALE = [[0, '#A8D8F0'], [0.5, '#5794F2'], [1, '#1F4E9C']];\nconst SCALE = isCpu\n  ? [[0, '#73BF69'], [0.6, '#F2CC0C'], [0.8, '#FF9830'], [1, '#F2495C']]\n  : [[0, '#A8D8F0'], [0.5, '#5794F2'], [1, '#1F4E9C']];\nconst hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));\nconst colorAt = (p, S = SCALE) => {\n  for (let i = 1; i < S.length; i++) {\n    const [p0, c0] = S[i - 1];\n    const [p1, c1] = S[i];\n    if (p <= p1) {\n      const t = (p - p0) / (p1 - p0 || 1);\n      const a = hex(c0), b = hex(c1);\n      return 'rgb(' + a.map((x, k) => Math.round(x + (b[k] - x) * t)).join(',') + ')';\n    }\n  }\n  return S[S.length - 1][1];\n};\n// Smooth gradient arc up to the value, gray track after it\nconst arcColors = (v, max = gMax, S = SCALE) => {\n  const frac = Math.min(Math.max(v / (max || 1), 0), 1);\n  const N = 48;\n  const out = [];\n  for (let i = 1; i <= N; i++) {\n    const p = i / N;\n    if (p <= frac) { out.push([p, colorAt(p, S)]); continue; }\n    if (!out.length || out[out.length - 1][0] < frac) out.push([frac, colorAt(frac, S)]);\n    out.push([1, gridColor]);\n    break;\n  }\n  return out;\n};\nconst cells = [];\nconfigs.forEach((cfg, ri) => containers.forEach((cont, ci) => cells.push({ cfg, cont, ri, ci, r: get(cfg, cont) })));\nconst base = (c) => ({\n  type: 'gauge',\n  center: [((c.ci + 0.5) / nC) * 100 + '%', 4 + ((c.ri + 0.5) / nR) * 92 + '%'],\n  radius: Math.round(80 / Math.max(nR, nC)) + '%',\n  min: 0,\n  max: gMax,\n  startAngle: 210,\n  endAngle: -30,\n  axisTick: { show: false },\n  splitLine: { show: false },\n  axisLabel: { show: false },\n  anchor: { show: false },\n});\n\nconst bS = context.panel.data.series.find((s) => s.refId === 'F');\nconst bF = bS && bS.fields.find((f) => f.labels && f.labels.build);\nconst buildNo = bF ? bF.labels.build : '';\n\nreturn {\n  animation: false,\n  title: buildNo ? { text: 'Build ' + buildNo, left: 'left', top: 0, textStyle: { color: mutedColor, fontSize: 12, fontWeight: 'normal' } } : undefined,\n  series: cells.flatMap((c) => {\n    const last = c.r.last || 0;\n    const mx = c.r.max || 0;\n    const ml = c.r.mlast || 0;\n    const mm = c.r.mmax || 0;\n    const rIn = Math.round((80 / Math.max(nR, nC)) * 0.72) + '%';\n    return [\n      {\n        ...base(c),\n        axisLine: { lineStyle: { width: 8, color: arcColors(last) } },\n        progress: { show: false },\n        pointer: { show: false },\n        title: { show: true, offsetCenter: [0, '88%'], color: textColor, fontSize: 11 },\n        detail: { offsetCenter: [0, '-12%'], fontSize: 15, fontWeight: 'bold', color: textColor, formatter: () => fmt(last) },\n        data: [{ value: last, name: c.cfg + ' \u00b7 ' + c.cont }],\n      },\n      {\n        ...base(c),\n        axisLine: { show: false },\n        progress: { show: false },\n        pointer: { show: true, length: '22%', width: 3, offsetCenter: [0, '-70%'], itemStyle: { color: '#FF9830' } },\n        title: { show: false },\n        detail: { offsetCenter: [0, '56%'], fontSize: 10, color: '#FF9830', formatter: () => 'max ' + fmt(mx) + ' \u00b7 ' + fmtMem(mm) },\n        data: [{ value: mx }],\n      },\n      {\n        ...base(c),\n        radius: rIn,\n        max: memMax,\n        axisLine: { lineStyle: { width: 6, color: arcColors(ml, memMax, MSCALE) } },\n        progress: { show: false },\n        pointer: { show: false },\n        title: { show: false },\n        detail: { offsetCenter: [0, '18%'], fontSize: 12, fontWeight: 'bold', color: '#8AB8FF', formatter: () => fmtMem(ml) },\n        data: [{ value: ml }],\n      },\n      {\n        ...base(c),\n        radius: rIn,\n        max: memMax,\n        axisLine: { show: false },\n        progress: { show: false },\n        pointer: { show: true, length: '24%', width: 3, offsetCenter: [0, '-66%'], itemStyle: { color: '#FF9830' } },\n        title: { show: false },\n        detail: { show: false },\n        data: [{ value: mm }],\n      },\n    ];\n  }),\n};\n*/\n",
+        "google": {
+          "callback": "gmapReady",
+          "key": ""
+        },
+        "map": "none",
+        "renderer": "canvas",
+        "themeEditor": {
+          "config": "{}",
+          "name": "default"
+        },
+        "visualEditor": {
+          "code": "return {\n  dataset: context.editor.dataset,\n  series: context.editor.series,\n  xAxis: {\n    type: 'time',\n  },\n  yAxis: {\n    type: 'value',\n    min: 'dataMin',\n  },\n}\n",
+          "dataset": [],
+          "series": []
+        }
+      },
+      "maxDataPoints": 10000,
+      "pluginVersion": "7.3.0"
+    },
+    {
+      "id": 17,
+      "type": "barchart",
+      "title": "Container network total by build",
+      "description": "",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 33
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "label_replace(-1 * (sum by (build) ((increase(container_network_rx_bytes{config=~\".+\", container=~\".+\"}[$__range])) * on(run_id) group_left(build) (last_over_time(regression_run_info{build!=\"\"}[14d]))) or sum by (build) (label_replace((increase(container_network_rx_bytes{config=~\".+\", container=~\".+\"}[$__range])) unless on(run_id) (last_over_time(regression_run_info{build!=\"\"}[14d])), \"build\", \"(no build)\", \"run_id\", \".*\"))) and on(build) (topk(10, max by (build) (last_over_time(regression:build_last_seen[14d])))), \"series\", \"Received\", \"build\", \".*\")",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "rx",
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "label_replace((sum by (build) ((increase(container_network_tx_bytes{config=~\".+\", container=~\".+\"}[$__range])) * on(run_id) group_left(build) (last_over_time(regression_run_info{build!=\"\"}[14d]))) or sum by (build) (label_replace((increase(container_network_tx_bytes{config=~\".+\", container=~\".+\"}[$__range])) unless on(run_id) (last_over_time(regression_run_info{build!=\"\"}[14d])), \"build\", \"(no build)\", \"run_id\", \".*\"))) and on(build) (topk(10, max by (build) (last_over_time(regression:build_last_seen[14d])))), \"series\", \"Sent\", \"build\", \".*\")",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "tx",
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "transparent"
+              },
+              {
+                "value": 0,
+                "color": "text"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Logs for ${__field.labels.config} / ${__field.labels.container}",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range&viewPanel=21"
+            }
+          ],
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineWidth": 2,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* gen_xref"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* redis"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* web"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "custom.transform",
+                "value": "constant"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Build"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "barRadius": 0,
+        "barWidth": 0.9,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "stacking": "normal",
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "Run ID",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "maxDataPoints": 10000,
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "keepLabels": [
+              "build",
+              "series"
+            ],
+            "mode": "columns",
+            "valueLabel": "series"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "Received",
+              "Value #B": "Sent",
+              "build": "Build"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Build",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "barchart",
+      "title": "Container block I/O total by build",
+      "description": "",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 41
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "label_replace(-1 * (sum by (build) ((increase(container_block_read_bytes{config=~\".+\", container=~\".+\"}[$__range])) * on(run_id) group_left(build) (last_over_time(regression_run_info{build!=\"\"}[14d]))) or sum by (build) (label_replace((increase(container_block_read_bytes{config=~\".+\", container=~\".+\"}[$__range])) unless on(run_id) (last_over_time(regression_run_info{build!=\"\"}[14d])), \"build\", \"(no build)\", \"run_id\", \".*\"))) and on(build) (topk(10, max by (build) (last_over_time(regression:build_last_seen[14d])))), \"series\", \"Read\", \"build\", \".*\")",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "read {{config}} / {{container}}",
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "label_replace((sum by (build) ((increase(container_block_write_bytes{config=~\".+\", container=~\".+\"}[$__range])) * on(run_id) group_left(build) (last_over_time(regression_run_info{build!=\"\"}[14d]))) or sum by (build) (label_replace((increase(container_block_write_bytes{config=~\".+\", container=~\".+\"}[$__range])) unless on(run_id) (last_over_time(regression_run_info{build!=\"\"}[14d])), \"build\", \"(no build)\", \"run_id\", \".*\"))) and on(build) (topk(10, max by (build) (last_over_time(regression:build_last_seen[14d])))), \"series\", \"Written\", \"build\", \".*\")",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "write {{config}} / {{container}}",
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "transparent"
+              },
+              {
+                "value": 0,
+                "color": "text"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Logs for ${__field.labels.config} / ${__field.labels.container}",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range&viewPanel=21"
+            }
+          ],
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineWidth": 2,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Read .*"
+            },
+            "properties": []
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Written .*"
+            },
+            "properties": []
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* gen_xref"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* redis"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* web"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "custom.transform",
+                "value": "constant"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Build"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "barRadius": 0,
+        "barWidth": 0.9,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "stacking": "normal",
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "Run ID",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "maxDataPoints": 10000,
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "keepLabels": [
+              "build",
+              "series"
+            ],
+            "mode": "columns",
+            "valueLabel": "series"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "Read",
+              "Value #B": "Written",
+              "build": "Build"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Build",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Container lifetimes (selected build)",
+      "description": "From docker events start/die timestamps. Click a row's value for logs.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 49
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "(last_over_time(container_lifetime_seconds{config=~\".+\"}[14d])) * on(run_id) group_left(build) (last_over_time(regression_run_info{build=~\".+\", build!=\"\"}[14d])) or label_replace((last_over_time(container_lifetime_seconds{config=~\".+\"}[14d])) unless on(run_id) (last_over_time(regression_run_info{build!=\"\"}[14d])), \"build\", \"(no build)\", \"run_id\", \".*\")",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Logs for this container",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range&viewPanel=21"
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "footer": {
+              "reducers": []
+            },
+            "inspect": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lifetime"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "mode": "basic",
+                  "type": "gauge"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Run ID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 235
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Build"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "showRowNumbers": false,
+        "zebraStriping": false,
+        "sortBy": [
+          {
+            "displayName": "Build",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "__proxy_source__": true,
+              "instance": true,
+              "job": true
+            },
+            "renameByName": {
+              "Value": "Lifetime",
+              "config": "Config",
+              "container": "Container",
+              "instance_name": "Instance",
+              "service": "Service",
+              "build": "Build",
+              "run_id": "Run ID"
+            },
+            "indexByName": {
+              "build": 0,
+              "run_id": 1,
+              "config": 2,
+              "container": 3,
+              "service": 4,
+              "instance_name": 5,
+              "Value": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "type": "row",
+      "title": "Failures and logs (click through to debug)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 57
+      },
+      "collapsed": true
+    },
+    {
+      "id": 19,
+      "type": "table",
+      "title": "Failed tests (selected build)",
+      "description": "Canaries flagged canary=true. Click a value for that run's container logs.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 58
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "(last_over_time(regression_test_failures{config=~\".+\"}[14d])) * on(run_id) group_left(build) (last_over_time(regression_run_info{build=~\".+\", build!=\"\"}[14d])) or label_replace((last_over_time(regression_test_failures{config=~\".+\"}[14d])) unless on(run_id) (last_over_time(regression_run_info{build!=\"\"}[14d])), \"build\", \"(no build)\", \"run_id\", \".*\")",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Logs for this run",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range&viewPanel=21&var-search="
+            },
+            {
+              "targetBlank": true,
+              "title": "GitHub run",
+              "url": "https://github.com/<owner>/<repo>/actions/runs/${__data.fields[\"github_run_id\"]}"
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "footer": {
+              "reducers": []
+            },
+            "inspect": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Run ID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 235
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Build"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "GitHub run ID"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "showRowNumbers": false,
+        "zebraStriping": false,
+        "sortBy": [
+          {
+            "displayName": "Build",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "__proxy_source__": true,
+              "instance": true,
+              "job": true
+            },
+            "renameByName": {
+              "canary": "Canary",
+              "config": "Config",
+              "github_run_id": "GitHub run ID",
+              "signature": "Signature",
+              "test": "Test",
+              "build": "Build",
+              "run_id": "Run ID"
+            },
+            "indexByName": {
+              "build": 0,
+              "run_id": 1,
+              "config": 2,
+              "test": 3,
+              "signature": 4,
+              "canary": 5,
+              "github_run_id": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Log volume by container (lines/min)",
+      "description": "Spikes usually mean a container is error-looping. Click for its logs.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 66
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum by (service) (rate({job=\"regression-tester\", config=~\".+\", container=~\".+\"}[$__auto])) * 60",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Logs for this time window",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&${config:queryparam}&${container:queryparam}&${build:queryparam}&$__url_time_range&viewPanel=21"
+            }
+          ],
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "lines/min",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max",
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "logs",
+      "title": "Container logs",
+      "description": "Driven by the Config / Container / Run / Search variables; links from charts and tables set them.",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 74
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "{job=\"regression-tester\", config=~\".+\", container=~\".+\", build=~\".+\"} |= \"\" | source!=\"file-backfill\" or service=\"gen_xref\""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "dedupStrategy": "exact",
+        "enableInfiniteScrolling": false,
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showControls": false,
+        "showFieldSelector": false,
+        "showLabels": true,
+        "showLevel": true,
+        "showLogAttributes": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "timestampResolution": "ms",
+        "unwrappedColumns": false,
+        "wrapLogMessage": true
+      },
+      "timeFrom": "24h"
+    },
+    {
+      "id": 22,
+      "type": "logs",
+      "title": "Error logs",
+      "description": "Pre-filtered to error-looking lines.",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 84
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "{job=\"regression-tester\", config=~\".+\", container=~\".+\", build=~\".+\"} |~ \"(?i)error|exception|traceback|fatal|failed\" | source!=\"file-backfill\" or service=\"gen_xref\""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "dedupStrategy": "exact",
+        "enableInfiniteScrolling": false,
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showControls": false,
+        "showFieldSelector": false,
+        "showLabels": true,
+        "showLevel": true,
+        "showLogAttributes": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "timestampResolution": "ms",
+        "unwrappedColumns": false,
+        "wrapLogMessage": true
+      },
+      "timeFrom": "24h"
+    },
+    {
+      "id": 104,
+      "type": "row",
+      "title": "Runner, artifacts, recent runs",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 94
+      },
+      "collapsed": true
+    },
+    {
+      "id": 15,
+      "type": "volkovlabs-echarts-panel",
+      "title": "Runner CPU & memory (last run peak)",
+      "description": "Per config: bars = last run peak runner CPU % (left) and memory % (right). Orange ticks = max peak over the dashboard range.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 95
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join(max by (config) ((max_over_time(runner_cpu_percent{config=~\".+\"}[$__range])) and on(config, build) (topk by (config) (1, (max by (config, build) (last_over_time(regression:build_last_seen:by_container[14d])))))), \"name\", \" \", \"config\")",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join(max by (config) (max_over_time(runner_cpu_percent{config=~\".+\"}[$__range])), \"name\", \" \", \"config\")",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join(avg by (config) (avg_over_time(runner_cpu_percent{config=~\".+\"}[$__range])), \"name\", \" \", \"config\")",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join((max by (config) ((max_over_time(runner_memory_used_bytes{config=~\".+\"}[$__range])) and on(config, build) (topk by (config) (1, (max by (config, build) (last_over_time(regression:build_last_seen:by_container[14d]))))))) / (max by (config) ((max_over_time(runner_memory_total_bytes{config=~\".+\"}[$__range])) and on(config, build) (topk by (config) (1, (max by (config, build) (last_over_time(regression:build_last_seen:by_container[14d]))))))) * 100, \"name\", \" \", \"config\")",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "label_join(max by (config) (max_over_time(runner_memory_used_bytes{config=~\".+\"}[$__range])) / max by (config) (max_over_time(runner_memory_total_bytes{config=~\".+\"}[$__range])) * 100, \"name\", \" \", \"config\")",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "E"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "topk(1, max by (build) (last_over_time(regression:build_last_seen[14d])))",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "F"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "baidu": {
+          "callback": "bmapReady",
+          "key": ""
+        },
+        "editor": {
+          "format": "auto"
+        },
+        "editorMode": "code",
+        "gaode": {
+          "key": "",
+          "plugin": "AMap.Scale,AMap.ToolBar"
+        },
+        "getOption": "// Bullet chart: CPU (left) and memory % (right) per config. Bar = last run peak (gradient color), orange tick = max peak over dashboard range.\nconst MEM_PCT = true;\nconst CONFIG_ORDER = ['bb2026', 'bb2027', 'pbe2027'];\nconst CONTAINER_ORDER = [];\nconst KEYS = { A: 'last', B: 'max', D: 'mlast', E: 'mmax' };\nconst vals = (f) => { const v = f.values; return Array.from(v && v.buffer ? v.buffer : v); };\nconst stats = {};\ncontext.panel.data.series.forEach((s) => {\n  const k = KEYS[s.refId];\n  if (!k) return;\n  const cf = s.fields.find((f) => f.name === 'config');\n  const tf = s.fields.find((f) => f.name === 'container');\n  const vf = s.fields.find((f) => f.type === 'number');\n  if (!cf || !vf) return;\n  const c = vals(cf), t = tf ? vals(tf) : [], v = vals(vf);\n  c.forEach((cfg, i) => {\n    const id = cfg + (t[i] ? ' \u00b7 ' + t[i] : '');\n    const r = (stats[id] = stats[id] || { config: cfg, container: t[i] || '' });\n    r[k] = v[i];\n  });\n});\nconst rank = (a, x) => { const i = a.indexOf(x); return i < 0 ? 99 : i; };\nconst ids = Object.keys(stats).sort((a, b) => {\n  const A = stats[a], B = stats[b];\n  return rank(CONFIG_ORDER, A.config) - rank(CONFIG_ORDER, B.config) || rank(CONTAINER_ORDER, A.container) - rank(CONTAINER_ORDER, B.container) || a.localeCompare(b);\n});\nconst theme = context.grafana.theme;\nconst textColor = theme.colors.text.primary;\nconst mutedColor = theme.colors.text.secondary;\nconst gridColor = theme.colors.border.weak;\nconst SCALE = [[0, '#73BF69'], [0.6, '#F2CC0C'], [0.8, '#FF9830'], [1, '#F2495C']];\nconst MSCALE = [[0, '#A8D8F0'], [0.5, '#5794F2'], [1, '#1F4E9C']];\nconst hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));\nconst colorAt = (p, S) => {\n  for (let i = 1; i < S.length; i++) {\n    const [p0, c0] = S[i - 1];\n    const [p1, c1] = S[i];\n    if (p <= p1) {\n      const t = (p - p0) / (p1 - p0 || 1);\n      const a = hex(c0), b = hex(c1);\n      return 'rgb(' + a.map((x, k) => Math.round(x + (b[k] - x) * t)).join(',') + ')';\n    }\n  }\n  return S[S.length - 1][1];\n};\nconst MIB = 1048576;\n// Horizontal gradient across each bar: scale from 0 up to the bar's value, like the old gauge arcs\nconst grad = (frac, S) => ({ type: 'linear', x: 0, y: 0, x2: 1, y2: 0, colorStops: Array.from({ length: 13 }, (_, i) => ({ offset: i / 12, color: colorAt((frac * i) / 12, S) })) });\nconst cpuMax = 100;\nconst memMax = MEM_PCT ? 100 : Math.ceil(Math.max(...ids.map((i) => stats[i].mmax || 0), MIB) / MIB / 16) * 16 * MIB;\nconst fmtCpu = (v) => { const x = Math.min(v, 100); return (x >= 10 ? x.toFixed(0) : x.toFixed(1)) + '%'; };\nconst fmtMem = (v) => (MEM_PCT ? fmtCpu(v) : (v / MIB).toFixed(v >= 10 * MIB ? 0 : 1) + ' MiB');\nconst col = (k) => ids.map((i) => stats[i][k] || 0);\nconst bar = (xi, data, max, S, f) => ({\n  type: 'bar', xAxisIndex: xi, yAxisIndex: xi, barWidth: '50%', z: 2,\n  showBackground: true, backgroundStyle: { color: gridColor },\n  data: data.map((v) => ({ value: Math.min(v, max), itemStyle: { color: grad(Math.min(v / (max || 1), 1), S) }, label: v / (max || 1) < 0.15 ? { position: 'right', color: textColor } : undefined })),\n  label: { show: true, position: 'insideRight', color: '#000', fontWeight: 'bold', fontSize: 11, formatter: (p) => f(data[p.dataIndex]) },\n});\nconst tick = (xi, data, max) => ({\n  type: 'scatter', xAxisIndex: xi, yAxisIndex: xi, z: 3, symbol: 'rect', symbolSize: [3, 20],\n  itemStyle: { color: '#FF9830' },\n  data: data.map((v, j) => [Math.min(v, max), j]),\n});\nconst bS = context.panel.data.series.find((s) => s.refId === 'F');\nconst bF = bS && bS.fields.find((f) => f.labels && f.labels.build);\nconst buildNo = bF ? bF.labels.build : '';\nconst sub = { color: mutedColor, fontSize: 12, fontWeight: 'normal' };\nreturn {\n  animation: false,\n  title: [\n    { text: buildNo ? 'Build ' + buildNo : '', left: 0, top: 0, textStyle: sub },\n    { text: 'CPU \u00b7 last run peak', left: '28%', top: 0, textAlign: 'center', textStyle: sub },\n    { text: 'Memory \u00b7 last run peak', left: '77%', top: 0, textAlign: 'center', textStyle: sub },\n  ],\n  tooltip: {\n    trigger: 'axis', axisPointer: { type: 'shadow' },\n    formatter: (ps) => {\n      const j = ps[0].dataIndex; const r = stats[ids[j]] || {};\n      return ids[j] + '<br/>CPU: last ' + fmtCpu(r.last || 0) + ' \u00b7 max ' + fmtCpu(r.max || 0) + '<br/>Memory: last ' + fmtMem(r.mlast || 0) + ' \u00b7 max ' + fmtMem(r.mmax || 0);\n    },\n  },\n  grid: [\n    { left: 8, top: 28, bottom: 22, width: '48%', containLabel: true },\n    { left: '56%', right: 12, top: 28, bottom: 22, containLabel: true },\n  ],\n  xAxis: [\n    { gridIndex: 0, type: 'value', min: 0, max: cpuMax, axisLabel: { color: mutedColor, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridColor } } },\n    { gridIndex: 1, type: 'value', min: 0, max: memMax, axisLabel: { color: mutedColor, formatter: (v) => fmtMem(v) }, splitLine: { lineStyle: { color: gridColor } } },\n  ],\n  yAxis: [\n    { gridIndex: 0, type: 'category', inverse: true, data: ids, axisTick: { show: false }, axisLabel: { color: textColor } },\n    { gridIndex: 1, type: 'category', inverse: true, data: ids, axisTick: { show: false }, axisLabel: { show: false } },\n  ],\n  series: [\n    bar(0, col('last'), cpuMax, SCALE, fmtCpu), tick(0, col('max'), cpuMax),\n    bar(1, col('mlast'), memMax, MSCALE, fmtMem), tick(1, col('mmax'), memMax),\n  ],\n};\n/* Legacy gauge code (disabled)\n// Runner gauges per config. A=CPU last run, B=CPU max, C=CPU mean, D=mem% last run, E=mem% max, F=build.\nconst CONFIGS = ['bb2026', 'bb2027', 'pbe2027'];\nconst KEYS = { A: 'last', B: 'max', C: 'mean', D: 'mlast', E: 'mmax' };\nconst vals = (f) => { const v = f.values; return Array.from(v && v.buffer ? v.buffer : v); };\nconst stats = {};\ncontext.panel.data.series.forEach((s) => {\n  const k = KEYS[s.refId];\n  if (!k) return;\n  const cf = s.fields.find((f) => f.name === 'config');\n  const vf = s.fields.find((f) => f.type === 'number');\n  if (!cf || !vf) return;\n  const c = vals(cf), v = vals(vf);\n  c.forEach((cfg, i) => { (stats[cfg] = stats[cfg] || {})[k] = v[i]; });\n});\nconst theme = context.grafana.theme;\nconst textColor = theme.colors.text.primary;\nconst mutedColor = theme.colors.text.secondary;\nconst gridColor = theme.colors.border.weak;\nconst fmt = (v) => { const x = Math.min(v, 100); return (x >= 10 ? x.toFixed(0) : x.toFixed(1)) + '%'; };\nconst memMax = Math.min(Math.ceil(Math.max(...CONFIGS.map((c) => (stats[c] || {}).mmax || 0), 1) / 16) * 16, 112);\nconst SCALE = [[0, '#73BF69'], [0.6, '#F2CC0C'], [0.8, '#FF9830'], [1, '#F2495C']];\nconst MSCALE = [[0, '#A8D8F0'], [0.5, '#5794F2'], [1, '#1F4E9C']];\nconst hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));\nconst colorAt = (p, S) => {\n  for (let i = 1; i < S.length; i++) {\n    const [p0, c0] = S[i - 1];\n    const [p1, c1] = S[i];\n    if (p <= p1) {\n      const t = (p - p0) / (p1 - p0 || 1);\n      const a = hex(c0), b = hex(c1);\n      return 'rgb(' + a.map((x, k) => Math.round(x + (b[k] - x) * t)).join(',') + ')';\n    }\n  }\n  return S[S.length - 1][1];\n};\nconst arcColors = (v, max, S) => {\n  const frac = Math.min(Math.max(v / (max || 1), 0), 1);\n  const N = 48;\n  const out = [];\n  for (let i = 1; i <= N; i++) {\n    const p = i / N;\n    if (p <= frac) { out.push([p, colorAt(p, S)]); continue; }\n    if (!out.length || out[out.length - 1][0] < frac) out.push([frac, colorAt(frac, S)]);\n    out.push([1, gridColor]);\n    break;\n  }\n  return out;\n};\nconst R = 80;\nconst rIn = Math.round(R * 0.72) + '%';\nconst base = (i) => ({\n  type: 'gauge',\n  center: [((i + 0.5) / CONFIGS.length) * 100 + '%', '56%'],\n  radius: R + '%',\n  min: 0,\n  max: 100,\n  startAngle: 210,\n  endAngle: -30,\n  axisTick: { show: false },\n  splitLine: { show: false },\n  axisLabel: { show: false },\n  anchor: { show: false },\n});\nconst bS = context.panel.data.series.find((s) => s.refId === 'F');\nconst bF = bS && bS.fields.find((f) => f.labels && f.labels.build);\nconst buildNo = bF ? bF.labels.build : '';\nconst opt = {\n  animation: false,\n  backgroundColor: 'transparent',\n  title: buildNo ? { text: 'Build ' + buildNo, left: 'left', top: 0, textStyle: { color: mutedColor, fontSize: 12, fontWeight: 'normal' } } : undefined,\n  series: CONFIGS.flatMap((cfg, i) => {\n    const r = stats[cfg] || {};\n    const last = r.last || 0, mx = r.max || 0, ml = r.mlast || 0, mm = r.mmax || 0;\n    return [\n      { ...base(i), axisLine: { lineStyle: { width: 8, color: arcColors(last, 100, SCALE) } }, progress: { show: false }, pointer: { show: false },\n        title: { show: true, offsetCenter: [0, '88%'], color: textColor, fontSize: 11 },\n        detail: { offsetCenter: [0, '-12%'], fontSize: 15, fontWeight: 'bold', color: textColor, formatter: () => fmt(last) },\n        data: [{ value: last, name: cfg }] },\n      { ...base(i), axisLine: { show: false }, progress: { show: false },\n        pointer: { show: true, length: '22%', width: 3, offsetCenter: [0, '-70%'], itemStyle: { color: '#FF9830' } },\n        title: { show: false },\n        detail: { offsetCenter: [0, '56%'], fontSize: 10, color: '#FF9830', formatter: () => 'max ' + fmt(mx) + ' \u00b7 ' + fmt(mm) },\n        data: [{ value: Math.min(mx, 100) }] },\n      { ...base(i), radius: rIn, max: memMax, axisLine: { lineStyle: { width: 6, color: arcColors(ml, memMax, MSCALE) } }, progress: { show: false }, pointer: { show: false },\n        title: { show: false },\n        detail: { offsetCenter: [0, '18%'], fontSize: 12, fontWeight: 'bold', color: '#8AB8FF', formatter: () => fmt(ml) },\n        data: [{ value: ml }] },\n      { ...base(i), radius: rIn, max: memMax, axisLine: { show: false }, progress: { show: false },\n        pointer: { show: true, length: '24%', width: 3, offsetCenter: [0, '-66%'], itemStyle: { color: '#FF9830' } },\n        title: { show: false }, detail: { show: false },\n        data: [{ value: mm }] },\n    ];\n  }),\n};\n// Responsive sizing: ECharts re-evaluates media queries on every resize.\n// Radius % is relative to min(w,h)/2; each gauge must fit in w/6 horizontally.\nconst sized = (R) => {\n  return { series: CONFIGS.flatMap(() => [\n    { radius: R + '%' },\n    { radius: R + '%' },\n    { radius: Math.round(R * 0.72) + '%' },\n    { radius: Math.round(R * 0.72) + '%' },\n  ]) };\n};\nconst media = [{ option: sized(28) }];\nfor (let a = 1.0; a <= 2.65; a += 0.1) {\n  media.push({ query: { minAspectRatio: a }, option: sized(Math.min(80, Math.floor(28 * a))) });\n}\nreturn { baseOption: opt, media };\n*/\n",
+        "google": {
+          "callback": "gmapReady",
+          "key": ""
+        },
+        "map": "none",
+        "renderer": "canvas",
+        "themeEditor": {
+          "config": "{}",
+          "name": "default"
+        },
+        "visualEditor": {
+          "code": "return {}\n",
+          "dataset": [],
+          "series": []
+        }
+      },
+      "maxDataPoints": 10000
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Artifact sizes",
+      "description": "Leg results and Allure report (about 2.79 MB gzipped)",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 95
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max by (artifact) (max_over_time(regression_artifact_bytes[$__interval]))",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{artifact}}",
+          "range": true,
+          "interval": "1m"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "max by (build) (max_over_time(regression_artifact_bytes{build!=\"\"}[$__interval])) * 0 + 1",
+          "instant": false,
+          "legendFormat": "Build {{build}}",
+          "range": true,
+          "refId": "Z",
+          "interval": "1m"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "bars",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "showValues": false,
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^Build \\d+$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "hidden"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "viz": false,
+                  "tooltip": false
+                }
+              },
+              {
+                "id": "custom.spanNulls",
+                "value": false
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max",
+            "mean"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "maxDataPoints": 5000
+    },
+    {
+      "id": 23,
+      "type": "table",
+      "title": "Recent runs",
+      "description": "Click a row for the run's logs or GitHub run page.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 103
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "label_replace(last_over_time(regression_run_info{build!=\"\"}[14d]) or (last_over_time(regression_run_info[14d]) unless on(run_id) last_over_time(regression_run_info{build!=\"\"}[14d])), \"build\", \"(no build)\", \"build\", \"^$\")",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "links": [
+            {
+              "targetBlank": false,
+              "title": "Logs for this run",
+              "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range&viewPanel=21"
+            },
+            {
+              "targetBlank": true,
+              "title": "GitHub run",
+              "url": "https://github.com/<owner>/<repo>/actions/runs/${__data.fields[\"github_run_id\"]}"
+            }
+          ],
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "footer": {
+              "reducers": []
+            },
+            "inspect": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Build"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "targetBlank": false,
+                    "title": "Filter dashboard to run ${__value.raw}",
+                    "url": "/d/regression-tester-public/regression-tester-github-runs?orgId=1&$__url_time_range"
+                  }
+                ]
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Run ID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 235
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "GitHub run ID"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "showRowNumbers": false,
+        "zebraStriping": false,
+        "sortBy": [
+          {
+            "displayName": "Build",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "__proxy_source__": true,
+              "container": true,
+              "instance": true,
+              "job": true
+            },
+            "renameByName": {
+              "github_run_id": "GitHub run ID",
+              "sut_sha": "SUT SHA",
+              "trigger": "Trigger",
+              "build": "Build",
+              "run_id": "Run ID"
+            },
+            "indexByName": {
+              "build": 0,
+              "run_id": 1,
+              "sut_sha": 2,
+              "trigger": 3,
+              "github_run_id": 4
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "refresh": "15m",
+  "schemaVersion": 39,
+  "tags": [
+    "regression-tester",
+    "github-actions",
+    "docker",
+    "loki"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-14d",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "title": "Regression Tester \u2014 GitHub Runs (public)",
+  "uid": "regression-tester-public",
+  "version": 1
+}

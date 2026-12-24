@@ -1,0 +1,68 @@
+// Grafana Alloy: ship Docker container logs to Grafana Cloud Loki.
+//
+// Runs on the GitHub runner during each test leg (started by
+// daily-regression.yml before run_leg.py, stopped after a drain
+// wait). Discovers containers through the Docker socket, labels each
+// stream job/config/service/container/run_id, and pushes to Loki.
+// RT_CONFIG / RT_RUN_ID come from the workflow; LOKI_* from secrets.
+
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    target_label = "job"
+    replacement  = "regression-tester"
+  }
+
+  rule {
+    target_label = "config"
+    replacement  = env("RT_CONFIG")
+  }
+
+  rule {
+    target_label = "run_id"
+    replacement  = env("RT_RUN_ID")
+  }
+
+  rule {
+    target_label = "build"
+    replacement  = env("BUILD_NUMBER")
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.write.grafana_cloud.receiver]
+}
+
+loki.write "grafana_cloud" {
+  endpoint {
+    url = env("LOKI_URL") // https://logs-prod-<region>.grafana.net/loki/api/v1/push
+
+    basic_auth {
+      username = env("LOKI_USER")
+      password = env("LOKI_TOKEN")
+    }
+  }
+}
