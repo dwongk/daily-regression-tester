@@ -1,0 +1,13 @@
+# External scheduler Worker (see worker.js). Deployed to the
+# the maintainer's Cloudflare account (Workers Free).
+# Secrets (set in the Cloudflare dashboard, never in this file):
+#   GH_DISPATCH_TOKEN  fine-grained GitHub token scoped to the
+#                      tester repository, Actions read/write
+#   TEST_SECRET        guards the manual POST /dispatch test path
+name = "regression-scheduler"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[triggers]
+crons = ["17 6 * * *"]
