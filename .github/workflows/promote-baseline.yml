@@ -1,0 +1,119 @@
+name: Promote baseline
+
+# Accept a state of a configuration's public output repository as its
+# regression baseline: pin the output commit in baseline-meta.json, then
+# open a PR for review. Merging the PR accepts the new baseline; nothing
+# is promoted automatically. The tester repo stores no derived data —
+# daily legs derive baseline snapshots and counts from the output
+# repository at the pinned SHA.
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Configuration to promote (name from the config file)
+        required: true
+        type: string
+      config_file:
+        description: Tester config to read
+        required: false
+        default: config/studytools.yaml
+      output_ref:
+        description: Output-repository ref to accept (default main)
+        required: false
+        default: main
+
+# The branch push and PR creation use a fine-grained PAT secret
+# (SUT_READ_TOKEN), not the workflow GITHUB_TOKEN: this repo keeps
+# "Allow GitHub Actions to create and approve pull requests" off,
+# which blocks GITHUB_TOKEN PR creation.
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.SUT_READ_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Resolve output repository and commit
+        id: output
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIG_NAME: ${{ inputs.configuration }}
+          OUTPUT_REF: ${{ inputs.output_ref }}
+        run: |
+          set -euo pipefail
+          repo=$(python3 - <<'PY'
+          import os, yaml
+          cfg = yaml.safe_load(open(os.environ["CONFIG_FILE"]))
+          entry = next(c for c in cfg["configurations"] if c["name"] == os.environ["CONFIG_NAME"])
+          print(entry["output_repository"])
+          PY
+          )
+          sha=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$repo/commits/$OUTPUT_REF" \
+            | python3 -c "import json,sys; print(json.load(sys.stdin)['sha'])")
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "sut_name=$(python3 -c "import os,yaml; print(yaml.safe_load(open(os.environ['CONFIG_FILE']))['sut']['name'])")" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Check out output repository at the resolved commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.output.outputs.repo }}
+          ref: ${{ steps.output.outputs.sha }}
+          path: baseline-src
+          persist-credentials: false
+      - name: Pin baseline
+        env:
+          CONFIG_NAME: ${{ inputs.configuration }}
+        run: |
+          python3 pipeline/seed_baseline.py \
+            --config-file "${{ inputs.config_file || 'config/studytools.yaml' }}" \
+            --configuration "$CONFIG_NAME" \
+            --baseline-src baseline-src \
+            --output-repo-sha "${{ steps.output.outputs.sha }}"
+      # git + gh CLI (preinstalled on GitHub runners) instead of a
+      # third-party action: peter-evans/create-pull-request is not a
+      # Marketplace verified-creator action, so it would need an
+      # explicit allowlist exception under this repo's Actions policy.
+      # GH_TOKEN is the PAT (see header note): the checkout above
+      # persists it for git push, and gh uses it to open the PR.
+      - name: Open baseline promotion PR
+        env:
+          GH_TOKEN: ${{ secrets.SUT_READ_TOKEN }}
+          CONFIG_NAME: ${{ inputs.configuration }}
+          SUT_NAME: ${{ steps.output.outputs.sut_name }}
+          OUTPUT_REPO: ${{ steps.output.outputs.repo }}
+          OUTPUT_SHA: ${{ steps.output.outputs.sha }}
+        run: |
+          set -euo pipefail
+          branch="promote-baseline-$CONFIG_NAME-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "baselines/$SUT_NAME/$CONFIG_NAME"
+          if git diff --cached --quiet; then
+            echo "Baseline already at $OUTPUT_SHA; nothing to promote."
+            exit 0
+          fi
+          git commit -m "Promote $CONFIG_NAME baseline"
+          git push origin "$branch"
+          cat > pr-body.md <<EOF
+          Baseline promotion for **$CONFIG_NAME**: accept
+          \`$OUTPUT_REPO\` at
+          \`$OUTPUT_SHA\` as the regression baseline.
+
+          Review the pin change (commit and page counts): merging this
+          PR accepts that output state. Daily runs fail on any
+          difference from this baseline until it is promoted again.
+          EOF
+          gh pr create --base main --head "$branch" \
+            --title "Promote $CONFIG_NAME baseline to $OUTPUT_REPO@$OUTPUT_SHA" \
+            --body-file pr-body.md

@@ -1,0 +1,467 @@
+name: Daily regression
+
+on:
+  # No GitHub `schedule:` trigger: it is best-effort and can drop
+  # slots for hours. The daily 06:17 UTC run is dispatched by the
+  # regression-scheduler Cloudflare Worker (reporting/scheduler/),
+  # whose cron trigger calls the workflow_dispatch API.
+  workflow_dispatch:
+    inputs:
+      sut_ref:
+        description: SUT ref to test (default main)
+        required: false
+        default: main
+      config_file:
+        description: Tester config to run
+        required: false
+        default: config/studytools.yaml
+
+permissions:
+  contents: read
+
+env:
+  # Network robustness for reporting steps: AWS CLI retries R2
+  # calls, npm retries registry fetches (npx downloads wrangler /
+  # allure-commandline per run). scripts/retry.sh adds bounded
+  # per-attempt timeouts + retries around the npx invocations.
+  AWS_MAX_ATTEMPTS: "5"
+  AWS_RETRY_MODE: standard
+  # All AWS CLI calls in this workflow target Cloudflare R2,
+  # whose S3 API requires region "auto" (an unset region can
+  # derive an invalid one and R2 rejects the request).
+  AWS_REGION: auto
+  npm_config_fetch_retries: "5"
+  npm_config_fetch_retry_mintimeout: "5000"
+
+concurrency:
+  group: daily-regression
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      PROGRESS_S3_ROOT: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' && format('s3://{0}/progress/', vars.R2_BUCKET) || '' }}
+    outputs:
+      run_id: ${{ steps.meta.outputs.run_id }}
+      sut_sha: ${{ steps.meta.outputs.sut_sha }}
+      sut_repo: ${{ steps.meta.outputs.sut_repo }}
+      sut_name: ${{ steps.meta.outputs.sut_name }}
+      prev_sha: ${{ steps.meta.outputs.prev_sha }}
+      matrix: ${{ steps.meta.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Download previous run manifest from R2
+        if: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' }}
+        run: |
+          mkdir -p publish-in
+          aws s3 cp "s3://$R2_BUCKET/manifest.json" publish-in/manifest.json \
+            --endpoint-url "$R2_ENDPOINT" || true
+      - name: Resolve SUT range and matrix
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.SUT_READ_TOKEN }}
+          SUT_REF: ${{ inputs.sut_ref || 'main' }}
+          CONFIG_FILE: ${{ inputs.config_file || 'config/studytools.yaml' }}
+        run: |
+          python3 ingester/prepare.py \
+            --config "$CONFIG_FILE" --sut-ref "$SUT_REF" \
+            --manifest publish-in/manifest.json \
+            --out run-meta.json --github-output "$GITHUB_OUTPUT"
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, yaml
+          cfg = yaml.safe_load(open(os.environ["CONFIG_FILE"]))
+          print(f"sut_repo={cfg['sut']['repo']}")
+          print(f"sut_name={cfg['sut']['name']}")
+          PY
+      - name: Initialize run progress for the dashboard
+        if: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' }}
+        env:
+          CONFIG_FILE: ${{ inputs.config_file || 'config/studytools.yaml' }}
+        run: |
+          AREAS=$(python3 -c "import json; print(','.join(json.load(open('run-meta.json'))['changed_areas']))")
+          python3 ingester/progress.py init \
+            --run-id "${{ steps.meta.outputs.run_id }}" \
+            --sut-sha "${{ steps.meta.outputs.sut_sha }}" \
+            --github-run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --config "$CONFIG_FILE" --changed-areas "$AREAS"
+      # Intra-run handoffs go through R2, not Actions artifacts:
+      # artifact storage is metered hourly against a 0.5 GB
+      # included allowance that this workflow alone can exhaust,
+      # and uploads are blocked once it is used up. Transfer
+      # objects live under transfer/<run_id>/ and are pruned by
+      # the report job after 7 days.
+      - name: Upload run metadata to R2
+        run: |
+          aws s3 cp run-meta.json \
+            "s3://$R2_BUCKET/transfer/${{ steps.meta.outputs.run_id }}/run-meta.json" \
+            --endpoint-url "$R2_ENDPOINT" --content-type application/json
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      SUT_SHA: ${{ needs.prepare.outputs.sut_sha }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      PROGRESS_RUN_ID: ${{ needs.prepare.outputs.run_id }}
+      PROGRESS_S3_PREFIX: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' && format('s3://{0}/progress/{1}/', vars.R2_BUCKET, needs.prepare.outputs.run_id) || '' }}
+      # Grafana Cloud (Phase 1): container metrics sampler + Alloy
+      # log shipping. Empty until the secrets exist; the start step
+      # no-ops in that case.
+      GRAFANA_CLOUD_METRICS_URL: ${{ secrets.GRAFANA_CLOUD_METRICS_URL }}
+      GRAFANA_CLOUD_METRICS_USER: ${{ secrets.GRAFANA_CLOUD_METRICS_USER }}
+      GRAFANA_CLOUD_METRICS_TOKEN: ${{ secrets.GRAFANA_CLOUD_API_TOKEN }}
+      LOKI_URL: ${{ secrets.LOKI_URL }}
+      LOKI_USER: ${{ secrets.LOKI_USER }}
+      LOKI_TOKEN: ${{ secrets.LOKI_TOKEN }}
+      RT_CONFIG: ${{ matrix.name }}
+      RT_RUN_ID: ${{ needs.prepare.outputs.run_id }}
+      # Build number shown on the Cloudflare dashboard; Grafana
+      # displays it in place of the full run_id.
+      BUILD_NUMBER: ${{ github.run_number }}
+      ALLOY_VERSION: v1.22.0
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out SUT at the resolved SHA
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.prepare.outputs.sut_repo }}
+          ref: ${{ needs.prepare.outputs.sut_sha }}
+          token: ${{ secrets.SUT_READ_TOKEN }}
+          path: sut
+          persist-credentials: false
+      - name: Read baseline pin
+        id: baseline
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, pathlib
+          meta = json.loads(pathlib.Path(
+              "baselines/${{ needs.prepare.outputs.sut_name }}/${{ matrix.name }}/baseline-meta.json").read_text())
+          print(f"repo={meta['output_repository']}")
+          print(f"sha={meta['output_repo_sha']}")
+          PY
+      - name: Check out baseline (output repository at the pinned SHA)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.baseline.outputs.repo }}
+          ref: ${{ steps.baseline.outputs.sha }}
+          path: baseline-src
+          persist-credentials: false
+      - name: Check out deployed state (output repository at main)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.baseline.outputs.repo }}
+          ref: main
+          path: deployed-src
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tester and SUT test dependencies
+        run: |
+          pip install -r requirements.txt
+          # SUT dev requirements are optional; install when present.
+          if [ -f sut/requirements-dev.txt ]; then
+            pip install -r sut/requirements-dev.txt
+          fi
+      - name: Cache Grafana Alloy
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/alloy-v1.22.0
+          key: alloy-v1.22.0-linux-amd64
+      - name: Start container sampler and log shipping (Grafana)
+        run: |
+          if [ -z "$GRAFANA_CLOUD_METRICS_TOKEN" ]; then
+            echo "Grafana secrets not set; skipping sampler/Alloy"
+            exit 0
+          fi
+          python3 pipeline/container_sampler.py \
+            --config "$RT_CONFIG" --run-id "$RT_RUN_ID" \
+            --build "$BUILD_NUMBER" --interval 10 \
+            > sampler.log 2>&1 &
+          echo $! > sampler.pid
+          if [ ! -x "$HOME/.cache/alloy-$ALLOY_VERSION/alloy-linux-amd64" ]; then
+            mkdir -p "$HOME/.cache/alloy-$ALLOY_VERSION" /tmp/alloy-dl
+            curl -fsSL -o /tmp/alloy-dl/alloy-linux-amd64.zip \
+              "https://github.com/grafana/alloy/releases/download/$ALLOY_VERSION/alloy-linux-amd64.zip"
+            curl -fsSL -o /tmp/alloy-dl/SHA256SUMS \
+              "https://github.com/grafana/alloy/releases/download/$ALLOY_VERSION/SHA256SUMS"
+            (cd /tmp/alloy-dl && grep "alloy-linux-amd64.zip" SHA256SUMS | sha256sum -c -)
+            unzip -o /tmp/alloy-dl/alloy-linux-amd64.zip \
+              -d "$HOME/.cache/alloy-$ALLOY_VERSION" >/dev/null
+            chmod +x "$HOME/.cache/alloy-$ALLOY_VERSION/alloy-linux-amd64"
+          fi
+          "$HOME/.cache/alloy-$ALLOY_VERSION/alloy-linux-amd64" run \
+            monitoring/alloy-logs.alloy > alloy.log 2>&1 &
+          echo $! > alloy.pid
+          echo "sampler pid $(cat sampler.pid), alloy pid $(cat alloy.pid)"
+      - name: Run ${{ matrix.name }} leg in containers
+        run: |
+          python3 pipeline/run_leg.py \
+            --config-file "${{ inputs.config_file || 'config/studytools.yaml' }}" \
+            --configuration "${{ matrix.name }}" \
+            --sut-dir sut \
+            --baseline-src baseline-src \
+            --deployed-src deployed-src \
+            --results-dir "results-${{ matrix.name }}"
+      - name: Stop sampler and log shipping (drain, keep logs)
+        if: always()
+        run: |
+          if [ -f sampler.pid ]; then kill "$(cat sampler.pid)" 2>/dev/null || true; fi
+          # Give Alloy a drain window so the last container lines
+          # (written just before compose down) reach Loki.
+          sleep 10
+          if [ -f alloy.pid ]; then kill "$(cat alloy.pid)" 2>/dev/null || true; fi
+          sleep 2
+          mkdir -p "results-${{ matrix.name }}/logs"
+          cp sampler.log alloy.log "results-${{ matrix.name }}/logs/" 2>/dev/null || true
+          tail -n 20 sampler.log alloy.log 2>/dev/null || true
+      - name: Upload leg results to R2
+        if: always()
+        run: |
+          # Mirrors and comparison snapshots are bulky and reproducible;
+          # the report needs only JUnit/Allure/JSON/Markdown outputs.
+          if [ ! -d "results-${{ matrix.name }}" ]; then
+            echo "::warning::no results-${{ matrix.name }} directory to upload"
+            exit 0
+          fi
+          tar -czf "results-${{ matrix.name }}.tar.gz" \
+            --exclude="results-${{ matrix.name }}/mirror" \
+            --exclude="results-${{ matrix.name }}/mirror-deployed" \
+            --exclude="results-${{ matrix.name }}/comparison-run" \
+            "results-${{ matrix.name }}"
+          aws s3 cp "results-${{ matrix.name }}.tar.gz" \
+            "s3://$R2_BUCKET/transfer/${{ needs.prepare.outputs.run_id }}/results-${{ matrix.name }}.tar.gz" \
+            --endpoint-url "$R2_ENDPOINT"
+
+  report:
+    needs: [prepare, test]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Job timings for the Grafana metrics push (push_metrics.py).
+      actions: read
+    env:
+      GRAFANA_CLOUD_METRICS_URL: ${{ secrets.GRAFANA_CLOUD_METRICS_URL }}
+      GRAFANA_CLOUD_METRICS_USER: ${{ secrets.GRAFANA_CLOUD_METRICS_USER }}
+      GRAFANA_CLOUD_METRICS_TOKEN: ${{ secrets.GRAFANA_CLOUD_API_TOKEN }}
+      LOKI_URL: ${{ secrets.LOKI_URL }}
+      LOKI_USER: ${{ secrets.LOKI_USER }}
+      LOKI_TOKEN: ${{ secrets.LOKI_TOKEN }}
+      GITHUB_TOKEN: ${{ github.token }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PROGRESS_RUN_ID: ${{ needs.prepare.outputs.run_id }}
+      PROGRESS_S3_ROOT: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' && format('s3://{0}/progress/', vars.R2_BUCKET) || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Download leg results and run metadata from R2
+        run: |
+          set -euo pipefail
+          mkdir -p legs transfer-in
+          aws s3 cp \
+            "s3://$R2_BUCKET/transfer/${{ needs.prepare.outputs.run_id }}/run-meta.json" \
+            run-meta.json --endpoint-url "$R2_ENDPOINT"
+          aws s3 cp \
+            "s3://$R2_BUCKET/transfer/${{ needs.prepare.outputs.run_id }}/" \
+            transfer-in/ --recursive \
+            --exclude "*" --include "results-*.tar.gz" \
+            --endpoint-url "$R2_ENDPOINT"
+          shopt -s nullglob
+          tarballs=(transfer-in/results-*.tar.gz)
+          if [ "${#tarballs[@]}" -eq 0 ]; then
+            echo "::error::no leg results found in R2 transfer prefix"
+            exit 1
+          fi
+          for tarball in "${tarballs[@]}"; do
+            echo "extracting $tarball"
+            tar -xzf "$tarball" -C legs
+          done
+          ls legs
+      - name: Restore Allure history from R2
+        if: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' }}
+        run: |
+          mkdir -p allure-history-r2/history
+          aws s3 sync "s3://$R2_BUCKET/allure/history/" allure-history-r2/history/ \
+            --endpoint-url "$R2_ENDPOINT" || true
+      - name: Progress — aggregating
+        if: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' }}
+        run: python3 ingester/progress.py stage --name report --stage aggregating
+      - name: Aggregate one daily report
+        run: |
+          set -euo pipefail
+          mkdir -p allure-results
+          cp -r legs/*/allure/* allure-results/ 2>/dev/null || true
+          # History comes from R2 (the long-term source of truth);
+          # an artifact-based restore across runs silently yielded
+          # nothing and reset the history chain every run before
+          # the R2 restore existed.
+          if [ -f allure-history-r2/history/history.json ]; then
+            cp -r allure-history-r2/history allure-results/history
+          fi
+          cp reporting/allure/categories.json allure-results/categories.json
+          # executor.json links each history/trend point back to its CI
+          # run (build name + URL) instead of a bare sequence number.
+          python3 ingester/write_executor.py \
+            --run-id "$PROGRESS_RUN_ID" \
+            --build-order "$GITHUB_RUN_NUMBER" \
+            --build-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --report-url "https://${{ vars.PAGES_PROJECT }}.pages.dev/allure/$PROGRESS_RUN_ID.html" \
+            --server-url "$GITHUB_SERVER_URL" \
+            --repository "$GITHUB_REPOSITORY" \
+            --out allure-results/executor.json
+          bash scripts/retry.sh 3 300 -- npx -y allure-commandline@2 generate allure-results --clean -o allure-report
+          # Single-file report for long-term R2 storage: one gzipped
+          # object per run (~2.8 MB) instead of ~3,700 loose files.
+          bash scripts/retry.sh 3 300 -- npx -y allure-commandline@2 generate allure-results --single-file -o allure-single
+          gzip -9 -c allure-single/index.html > allure-single.html.gz
+          ls -la allure-single.html.gz
+          python3 ingester/summarize.py \
+            --run-meta run-meta.json --legs legs \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            --ndjson results.ndjson
+      - name: Progress — publishing
+        if: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' }}
+        run: python3 ingester/progress.py stage --name report --stage publishing
+      - name: Publish to Cloudflare R2 (Phase 1, adopted 2026-12-01)
+        if: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' }}
+        run: |
+          set -euo pipefail
+          mkdir -p publish-in publish-out
+          aws s3 cp "s3://$R2_BUCKET/manifest.json" publish-in/manifest.json \
+            --endpoint-url "$R2_ENDPOINT" || true
+          PREV_KEY=$(python3 -c "import json; m=json.load(open('publish-in/manifest.json')); print(m['runs'][-1]['results_key'] if m['runs'] else '')" 2>/dev/null || true)
+          if [ -n "${PREV_KEY:-}" ]; then
+            aws s3 cp "s3://$R2_BUCKET/$PREV_KEY" publish-in/prev.ndjson \
+              --endpoint-url "$R2_ENDPOINT" || true
+          fi
+          python3 ingester/publish.py \
+            --ndjson results.ndjson \
+            --prev-ndjson publish-in/prev.ndjson \
+            --manifest publish-in/manifest.json \
+            --run-meta run-meta.json \
+            --allure-report allure-report \
+            --out publish-out
+          aws s3 cp publish-out/manifest.json "s3://$R2_BUCKET/manifest.json" \
+            --endpoint-url "$R2_ENDPOINT" --content-type application/json
+          aws s3 cp "publish-out/results/${{ needs.prepare.outputs.run_id }}.ndjson" \
+            "s3://$R2_BUCKET/results/${{ needs.prepare.outputs.run_id }}.ndjson" \
+            --endpoint-url "$R2_ENDPOINT" --content-type application/x-ndjson
+          # Long-term Allure storage: one gzipped single-file report per
+          # run plus the rolling history directory (trend source of
+          # truth). Budget: ~2.8 MB/day; reports older than 5 years are
+          # pruned below, capping steady-state storage near 5 GB of the
+          # 10 GB R2 free tier. Trend data (manifest + history) is
+          # never pruned.
+          aws s3 cp allure-single.html.gz \
+            "s3://$R2_BUCKET/allure/${{ needs.prepare.outputs.run_id }}.html.gz" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type text/html --content-encoding gzip
+          aws s3 sync allure-report/history/ "s3://$R2_BUCKET/allure/history/" \
+            --endpoint-url "$R2_ENDPOINT" --content-type application/json
+          CUTOFF=$(date -u -d '1825 days ago' +%F)
+          aws s3 ls "s3://$R2_BUCKET/allure/" --endpoint-url "$R2_ENDPOINT" \
+            | awk '{print $4}' | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}_.*\.html\.gz$' \
+            | while read -r key; do
+                if [ "${key:0:10}" \< "$CUTOFF" ]; then
+                  aws s3 rm "s3://$R2_BUCKET/allure/$key" --endpoint-url "$R2_ENDPOINT"
+                fi
+              done
+      # Direct wrangler invocation instead of cloudflare/wrangler-action:
+      # same command the action wraps, one less third-party action to
+      # allowlist under this repo's Actions policy.
+      - name: Progress — deploying
+        if: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' }}
+        run: python3 ingester/progress.py stage --name report --stage deploying
+      - name: Deploy dashboard to Cloudflare Pages
+        if: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' }}
+        working-directory: reporting/dashboard
+        run: bash ../../scripts/retry.sh 3 300 -- npx -y wrangler@4 pages deploy public --project-name="${{ vars.PAGES_PROJECT }}"
+      - name: Progress — run finished
+        if: ${{ vars.CLOUDFLARE_REPORTING_ENABLED == 'true' }}
+        run: |
+          python3 ingester/progress.py stage --name report --stage done
+          python3 ingester/progress.py finish --state done
+      - name: Progress — mark run failed
+        if: ${{ failure() && vars.CLOUDFLARE_REPORTING_ENABLED == 'true' && needs.prepare.outputs.run_id != '' }}
+        run: python3 ingester/progress.py finish --state failed
+      # No daily-report artifact: R2 already holds the long-term
+      # copies (single-file Allure report, results NDJSON,
+      # manifest), and the transfer objects below are the
+      # short-term debugging fallback.
+      - name: Prune R2 transfer objects older than 7 days
+        if: always()
+        continue-on-error: true
+        run: |
+          CUTOFF=$(date -u -d '7 days ago' +%F)
+          aws s3 ls "s3://$R2_BUCKET/transfer/" \
+            --endpoint-url "$R2_ENDPOINT" \
+            | awk '{print $2}' \
+            | while read -r prefix; do
+                run_id="${prefix%/}"
+                day="${run_id:0:10}"
+                if [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$day" < "$CUTOFF" ]]; then
+                  echo "pruning transfer/$run_id/"
+                  aws s3 rm "s3://$R2_BUCKET/transfer/$run_id/" \
+                    --recursive --endpoint-url "$R2_ENDPOINT"
+                fi
+              done
+      - name: Push run metrics to Grafana Cloud
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ -z "$GRAFANA_CLOUD_METRICS_TOKEN" ]; then
+            echo "Grafana secrets not set; skipping metrics push"
+            exit 0
+          fi
+          NDJSON="results.ndjson"
+          MANIFEST=""
+          PUBLISHED="publish-out/results/${{ needs.prepare.outputs.run_id }}.ndjson"
+          if [ -f "$PUBLISHED" ]; then
+            NDJSON="$PUBLISHED"
+            MANIFEST="--manifest publish-out/manifest.json"
+          fi
+          python3 pipeline/push_metrics.py \
+            --run-meta run-meta.json --ndjson "$NDJSON" $MANIFEST \
+            --legs legs --allure-gz allure-single.html.gz
+      - name: Verify container logs in Loki (backfill if missing)
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ -z "$LOKI_TOKEN" ]; then
+            echo "Loki secrets not set; skipping log verification"
+            exit 0
+          fi
+          python3 pipeline/backfill_logs.py \
+            --run-meta run-meta.json --legs legs
+      - name: Fail the run if regressions were found
+        # Always compute the regression verdict when results exist,
+        # even if an infrastructure step (e.g. dashboard deploy)
+        # failed after its retries — the run's red/green should
+        # reflect the tests, with infra failures visible as their
+        # own step.
+        if: always() && hashFiles('results.ndjson') != ''
+        run: python3 ingester/check_regressions.py --ndjson results.ndjson
