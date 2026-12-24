@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Full Test Report — Daily Regression Reports</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Full Test Report</h1>
+  <p id="run-meta" class="muted">Loading…</p>
+  <p><a class="navlink" href="index.html">← Error distribution (landing page)</a></p>
+</header>
+
+<section class="kpis">
+  <div class="kpi"><span id="kpi-total">–</span><label>Total</label></div>
+  <div class="kpi ok"><span id="kpi-passed">–</span><label>Passed</label></div>
+  <div class="kpi bad"><span id="kpi-failed">–</span><label>Failed</label></div>
+  <div class="kpi warn"><span id="kpi-new">–</span><label>New failures</label></div>
+  <div class="kpi"><span id="kpi-rate">–</span><label>Pass rate</label></div>
+</section>
+
+<section class="filters">
+  <label>Run <select id="f-run"></select></label>
+  <label>Configuration <select id="f-config"><option value="">All</option></select></label>
+  <label>Status
+    <select id="f-status">
+      <option value="">All</option>
+      <option value="errors">Failed + Broken</option>
+      <option value="failed">Failed</option>
+      <option value="new">★ New failures</option>
+      <option value="broken">Broken</option>
+      <option value="passed">Passed</option>
+      <option value="skipped">Skipped</option>
+    </select>
+  </label>
+  <label>Changed area <select id="f-area"><option value="">All</option></select></label>
+  <label>Search <input id="f-search" type="search" placeholder="book, category, test…"></label>
+</section>
+
+<p id="showing" class="muted"></p>
+<table>
+  <thead><tr><th>Status</th><th>Config</th><th>Suite</th><th>Test</th><th>Book</th><th>Category</th><th>View</th><th>ms</th><th>Failure</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script src="report.js"></script>
+</body>
+</html>

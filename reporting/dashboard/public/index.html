@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Regression Reports</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Daily Regression Reports</h1>
+  <p id="run-meta" class="muted">Loading…</p>
+  <nav class="pill-row" aria-label="Related dashboards">
+    <a id="allure-pill" class="pill" href="#" hidden>Allure report ↗</a>
+    <a class="pill" href="https://azurecatamaran3596.grafana.net/public-dashboards/bef3914ede7047e4a25df591efe9b669" target="_blank" rel="noopener">Grafana dashboard ↗</a>
+  </nav>
+</header>
+
+<section id="progress-card"></section>
+
+<section id="run-times" class="run-times" aria-label="Run schedule">
+  <div class="rt-box">
+    <span class="rt-label">Last run</span>
+    <span id="rt-last" class="rt-value">–</span>
+    <span id="rt-last-sub" class="rt-sub"></span>
+  </div>
+  <div class="rt-box">
+    <span class="rt-label">Next run</span>
+    <span id="rt-next" class="rt-value">–</span>
+    <span id="rt-next-sub" class="rt-sub"></span>
+  </div>
+</section>
+
+<section class="kpis">
+  <div class="kpi"><span id="kpi-total">–</span><label>Total</label></div>
+  <div class="kpi ok"><span id="kpi-passed">–</span><label>Passed</label></div>
+  <div class="kpi bad"><span id="kpi-failed">–</span><label>Failed</label></div>
+  <div class="kpi warn"><span id="kpi-new">–</span><label>New failures</label></div>
+  <div class="kpi"><span id="kpi-rate">–</span><label>Pass rate</label></div>
+</section>
+
+<section class="trend">
+  <h2>Pass-rate trend</h2>
+  <div id="trend" class="trend-bars" aria-label="Pass rate by run"></div>
+</section>
+
+<section class="trend">
+  <h2>Duration trend — all runs</h2>
+  <div id="duration-trend" class="trend-bars duration" aria-label="Test duration by run"></div>
+</section>
+
+<section class="edt-section">
+  <h2>Error distribution — last 10 runs</h2>
+  <details class="about">
+    <summary>About this table</summary>
+    <p>Failed and broken tests pivoted by failure message: one row per
+    distinct failure, one column per run (most recent first). Rows are ordered by
+    recency — failures in the latest run at the top, older failures dropping off
+    toward the bottom as they stop occurring. A cell counts the tests with
+    that failure in that run; <span class="badge">new</span> marks failures that
+    were new in that run. Column headings open that run's full report;
+    each failure count jumps to the first occurrence of that failure in
+    that run's report. The <span class="badge canary">canary</span> row is an
+    intentional failure proving reporting works; it is excluded from the
+    pass rate and the regression gate.</p>
+  </details>
+  <div id="edt" class="edt-wrap"><p class="muted">Loading error distribution…</p></div>
+</section>
+
+<section class="edt-section">
+  <h2>Allure reports</h2>
+  <details class="about">
+    <summary>About these reports</summary>
+    <p>Full Allure reports are stored long-term alongside the
+    results (single-file reports, kept for five years; trend data is kept
+    indefinitely). Each report includes Allure's own history, duration,
+    and category trends across runs.</p>
+  </details>
+  <div id="allure-list" class="edt-wrap"><p class="muted">Loading Allure reports…</p></div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
