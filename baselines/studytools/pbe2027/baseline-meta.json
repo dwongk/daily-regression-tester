@@ -1,0 +1,12 @@
+{
+  "configuration": "pbe2027",
+  "baseline_source": "output-repository",
+  "output_repository": "dwongk/pbe2027",
+  "output_repo_sha": "38eb827a47d825b47841d42f433423aa97c2908a",
+  "accepted_at": "2026-12-05T23:55:02Z",
+  "pages": {
+    "expanded": 164,
+    "condensed": 163
+  },
+  "counted_pages": 325
+}
