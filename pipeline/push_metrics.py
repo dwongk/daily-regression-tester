@@ -23,6 +23,8 @@ from collections import Counter
 from datetime import datetime, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from common.retrying import with_retry  # noqa: E402
 from container_sampler import lp  # noqa: E402
 
 
@@ -33,6 +35,7 @@ def parse_ts(text):
         return None
 
 
+@with_retry(label="push_metrics github api")
 def github_api(path, token):
     req = urllib.request.Request(f"https://api.github.com{path}")
     req.add_header("Accept", "application/vnd.github+json")
@@ -54,25 +57,19 @@ def fetch_jobs(repo, run_id, token):
     """Job timings + run created_at from the Actions API; None on failure."""
     if not (repo and run_id and token):
         return None
-    exc = None
-    for attempt in (1, 2):
-        try:
-            run = github_api(f"/repos/{repo}/actions/runs/{run_id}", token)
-            jobs = github_api(
-                f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
-                token)
-            return {"created_at": run.get("created_at"),
-                    "jobs": jobs.get("jobs", [])}
-        except Exception as err:
-            exc = err
-            # Transient 5xx from the Actions API (build 29 hit a
-            # 502 and lost its job metrics); one retry after a pause.
-            if attempt == 1:
-                import time
-                time.sleep(5)
-    print(f"push_metrics: jobs API failed (skipping job metrics): {exc}",
-          file=sys.stderr)
-    return None
+    try:
+        run = github_api(f"/repos/{repo}/actions/runs/{run_id}", token)
+        jobs = github_api(
+            f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100",
+            token)
+        return {"created_at": run.get("created_at"),
+                "jobs": jobs.get("jobs", [])}
+    except Exception as exc:
+        # github_api already retried transient failures (build 29
+        # hit a 502 and lost its job metrics that way).
+        print(f"push_metrics: jobs API failed (skipping job metrics): {exc}",
+              file=sys.stderr)
+        return None
 
 
 def dir_size(path):
@@ -214,6 +211,9 @@ def build_lines(docs, meta, jobs_info, artifacts, github_run_id, trigger):
     return lines
 
 
+# Same lines with the run's fixed timestamp on every attempt, so a
+# repeat overwrites the same series instead of duplicating them.
+@with_retry(label="push_metrics grafana push")
 def push(lines, url, user, token, dry_run=False):
     if dry_run:
         for line in lines:
