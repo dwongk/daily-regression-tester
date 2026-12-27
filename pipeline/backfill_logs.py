@@ -25,6 +25,8 @@ import urllib.request
 from datetime import datetime, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from common.retrying import with_retry  # noqa: E402
 from push_metrics import parse_ts  # noqa: E402
 
 LINE_RE = re.compile(r"^(\S+)\s*\|\s?(.*)$")
@@ -84,6 +86,9 @@ def loki_base(push_url):
     return push_url.removesuffix("/loki/api/v1/push")
 
 
+# Queries are GETs; pushes repeat identical stream/timestamps/lines,
+# which Loki dedupes. Both are safe to retry.
+@with_retry(label="loki request")
 def loki_request(base, path, user, token, data=None, params=None):
     url = base + path
     if params:

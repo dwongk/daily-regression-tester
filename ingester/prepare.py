@@ -22,6 +22,8 @@ import sys
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from common.retrying import with_retry  # noqa: E402
 from config_loader import changed_areas, load_config  # noqa: E402
 
 
@@ -35,6 +37,7 @@ def make_run_id(now, sut_sha):
     return f"{now:%Y-%m-%d_%H%M%S}_{sut_sha[:7]}"
 
 
+@with_retry(label="prepare github api")
 def github_api(path, token):
     req = urllib.request.Request(
         f"https://api.github.com{path}",
